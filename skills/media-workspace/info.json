@@ -1,0 +1,34 @@
+{
+  "name": "media-workspace",
+  "expert": "个人音视频工作台专家",
+  "product": "个人音视频工作台",
+  "product_en": "Personal Media Workspace",
+  "tagline": "音视频本机转写 · 智能精读 · 同步回放",
+  "data_root": "个人音视频工作台/",
+  "env_home": "MEDIA_WORKSPACE_HOME",
+  "network": "Local orchestration; on-demand model preparation uses media-model-setup",
+  "display_name": "音视频工作台",
+  "stage": 4,
+  "version": "1.8.20",
+  "description": "Strict pure-v3 layout validation shared by both manifest readers, managed-only media ingest, identity-based batch dedup, receipt-bound product baselines, URL-aware reading asset retention and manifest-snapshot player recovery",
+  "depends_on_skills": [
+    "media-model-setup",
+    "media-transcribe",
+    "media-reading",
+    "media-align"
+  ],
+  "python_packages": [],
+  "external_tools": [
+    "ffprobe (optional, for long-video runtime estimate)"
+  ],
+  "scripts": [
+    "config.py",
+    "manifest.py",
+    "discover.py",
+    "identity.py",
+    "origins.py",
+    "locks.py",
+    "versions.py",
+    "pipeline.py"
+  ]
+}

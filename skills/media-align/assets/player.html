@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>个人音视频工作台</title>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --surface: #ffffff;
+    --border: #e3e6ec;
+    --text: #1b1f27;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-soft: #eaf1ff;
+    --radius: 10px;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body { background: var(--bg); color: var(--text); font-size: 14px; }
+  body.resizing, body.resizing * { user-select: none !important; cursor: col-resize !important; }
+  .app {
+    max-width: 1400px; height: 100%; margin: 0 auto; padding: 16px 20px 10px;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; flex: none; position: relative; z-index: 5; }
+  .titleRow { display: flex; align-items: center; gap: 8px; margin-right: 12px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0; }
+  .infoWrap { position: relative; display: inline-flex; align-items: center; }
+  .infoWrap::after { content: ""; position: absolute; top: 100%; left: 0; width: 100%; height: 10px; }
+  .infoBtn {
+    width: 19px; height: 19px; padding: 0; border-radius: 50%;
+    border: 1px solid var(--border); background: var(--surface); color: var(--muted);
+    font: inherit; font-size: 12px; font-weight: 600; line-height: 1; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .infoBtn:hover, .infoBtn.open, .infoBtn:focus-visible {
+    color: var(--accent); border-color: var(--accent); background: var(--accent-soft); outline: none;
+  }
+  .tooltip {
+    position: absolute; top: calc(100% + 10px); left: -6px; z-index: 50;
+    width: max-content; max-width: min(430px, calc(100vw - 40px));
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(27, 31, 39, .13);
+    padding: 10px 13px; font-size: 12px; font-weight: 400; line-height: 1.75;
+    opacity: 0; visibility: hidden; transform: translateY(-4px);
+    transition: opacity .15s, transform .15s, visibility .15s;
+    pointer-events: none;
+  }
+  .tooltip p { margin: 0 0 6px; }
+  .tooltip p:last-child { margin-bottom: 0; }
+  .tooltip code { background: #eceff4; border-radius: 3px; padding: 1px 4px; font-size: 11px; }
+  .infoWrap:hover .tooltip, .infoWrap.open .tooltip, .infoWrap:focus-within .tooltip {
+    opacity: 1; visibility: visible; transform: translateY(0); pointer-events: auto;
+  }
+  .toolbar { display: flex; align-items: center; gap: 8px; }
+  #demoSelect { min-width: 300px; max-width: 420px; }
+  select {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 12px; color: var(--text); font: inherit; cursor: pointer;
+  }
+  select:hover { border-color: #b9c2d0; }
+
+  /* Wide layout: video | draggable splitter | subtitles */
+  main {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(300px, var(--left-size, 62fr)) 14px minmax(260px, var(--right-size, 38fr));
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .videoCard { grid-column: 1; grid-row: 1; margin-right: 7px; position: relative; }
+  .videoWrap {
+    position: relative; flex: 1; min-height: 180px;
+    background: #101318; display: flex; align-items: center; justify-content: center;
+  }
+  video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .videoWrap.audio-mode video { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .waveform { width: 100%; padding: 22px 7%; color: #d9e4f0; }
+  .waveform[hidden] { display: none; }
+  .waveform h2 { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+  .waveform svg { display: block; width: 100%; height: clamp(74px, 17vh, 180px); cursor: pointer; }
+  .waveform path { fill: none; stroke: #6faad6; stroke-width: 1.25; }
+  .waveform .wave-axis { stroke: #30465d; }
+  .waveform .wave-position { stroke: #f3c974; stroke-width: 1.7; }
+  .waveform p { margin: 12px 0 0; color: #9cafc2; font-size: 12px; }
+  #placeholder {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 10px; color: #9aa4b2;
+    text-align: center; padding: 24px; pointer-events: none;
+  }
+  #placeholder strong { color: #d7dde6; font-size: 15px; font-weight: 500; }
+  #placeholder span { font-size: 12px; line-height: 1.7; }
+  /* Brief center feedback when the picture is clicked to toggle playback. */
+  #playFlash {
+    position: absolute; top: 50%; left: 50%; z-index: 2;
+    width: 76px; height: 76px; border-radius: 50%;
+    background: rgba(12, 15, 20, .74); border: 1px solid rgba(255, 255, 255, .38);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, .42);
+    backdrop-filter: blur(2px); color: #fff;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transform: translate(-50%, -50%) scale(.8);
+  }
+  #playFlash.show { animation: flashPop .62s ease-out forwards; }
+  #playFlash svg { width: 34px; height: 34px; display: none; }
+  #playFlash.is-play  .icon-play  { display: block; }
+  #playFlash.is-pause .icon-pause { display: block; }
+  @keyframes flashPop {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(.78); }
+    18%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    68%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1); }
+  }
+  .controls {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    background: rgba(16, 19, 24, .94); border-top: 1px solid rgba(255, 255, 255, .10);
+    transform: translateY(100%); opacity: 0; pointer-events: none;
+    transition: transform .22s ease, opacity .22s ease;
+  }
+  .controls.visible { transform: translateY(0); opacity: 1; pointer-events: auto; }
+  .controls button {
+    width: 34px; height: 34px; border-radius: 50%; border: 1px solid #3a4252;
+    background: #232936; cursor: pointer; font-size: 14px; color: #e6ebf3; flex: none;
+    display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  }
+  .controls button:hover { border-color: var(--accent); color: #fff; }
+  .controls button svg { display: block; }
+  #fullBtn .icon-exit { display: none; }
+  #fullBtn.is-full .icon-enter { display: none; }
+  #fullBtn.is-full .icon-exit { display: block; }
+  .videoCard:fullscreen { width: 100vw; height: 100vh; margin: 0; border: 0; border-radius: 0; background: #101318; }
+  .videoCard:fullscreen .videoWrap { min-height: 0; }
+  .time { font-variant-numeric: tabular-nums; font-size: 12px; color: #c9d1de; flex: none; min-width: 62px; }
+  .time.right { text-align: right; }
+  #seek { flex: 1; min-width: 60px; accent-color: var(--accent); cursor: pointer; }
+  #rate { padding: 4px 6px; font-size: 12px; background: #232936; border-color: #3a4252; color: #e6ebf3; }
+
+  /* Splitter: visible affordance, hover highlight + icon change */
+  .splitter {
+    grid-column: 2; grid-row: 1 / span 2;
+    position: relative; cursor: col-resize; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    touch-action: none;
+  }
+  .splitter::before {
+    content: ""; position: absolute; top: 0; bottom: 0; left: 50%;
+    width: 1px; transform: translateX(-50%);
+    background: var(--border); border-radius: 1px; transition: background .15s;
+  }
+  .splitter .grip {
+    position: relative; z-index: 1; width: 22px; height: 42px;
+    display: flex; align-items: center; justify-content: center;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    color: var(--muted); font-size: 13px; line-height: 1;
+    transition: color .15s, border-color .15s, box-shadow .15s;
+  }
+  .splitter .grip.hover { display: none; font-size: 11px; letter-spacing: -1px; }
+  .splitter:hover::before, .splitter.dragging::before { background: var(--accent); }
+  .splitter:hover .grip, .splitter.dragging .grip {
+    color: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .splitter:hover .grip.default, .splitter.dragging .grip.default { display: none; }
+  .splitter:hover .grip.hover, .splitter.dragging .grip.hover { display: flex; }
+
+  /* Panels live inside .tabHost; display:contents makes them grid items on wide screens */
+  .tabHost { display: contents; }
+  .tabBar { display: none; }
+  .panel[data-panel="media"] { grid-column: 1; grid-row: 2; margin: 10px 7px 0 0; }
+  .panel[data-panel="cues"], .panel[data-panel="reading"] {
+    grid-column: 3; grid-row: 1 / span 2; margin-left: 7px;
+  }
+  /* Right column shows exactly ONE of 字幕列表 / 阅读页面 (mutually exclusive). */
+  .panel[data-panel="cues"], .panel[data-panel="reading"] { display: none; }
+  .panel[data-panel="cues"].right-active, .panel[data-panel="reading"].right-active { display: flex; }
+  .panelTab {
+    align-self: flex-start; margin: 8px 8px 0; padding: 7px 14px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-bottom: 2px solid var(--accent); border-radius: 8px 8px 0 0;
+    color: var(--accent); font-size: 13px; font-weight: 600; flex: none;
+  }
+
+  /* Right-column switcher: two mutually exclusive tabs + reading tools.
+     On narrow screens the tab buttons hide (the merged tabBar takes over) but
+     the reading tools stay available, so 全屏阅读 works at every width. */
+  .rightSwitch {
+    display: flex; align-items: center; gap: 4px; flex: none;
+    padding: 7px 8px; border-bottom: 1px solid var(--border);
+  }
+  .switchBtn {
+    background: transparent; border: 1px solid transparent; border-radius: 7px;
+    padding: 5px 12px; cursor: pointer; font: inherit; font-size: 12.5px; color: var(--muted);
+  }
+  .switchBtn:hover { color: var(--accent); background: var(--accent-soft); }
+  .switchBtn.active {
+    color: var(--accent); background: var(--accent-soft);
+    font-weight: 600; border-color: #cfe0ff;
+  }
+  .switchSpacer { flex: 1; }
+  .toolBtn {
+    width: 28px; height: 28px; flex: none; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--surface); color: var(--muted);
+    cursor: pointer; text-decoration: none;
+  }
+  .toolBtn:hover { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .toolBtn:disabled, .toolBtn.disabled { opacity: .4; pointer-events: none; }
+  .toolBtn svg { display: block; }
+  #readingFullBtn .icon-exit { display: none; }
+  #readingFullBtn.is-full .icon-enter { display: none; }
+  #readingFullBtn.is-full .icon-exit { display: block; }
+
+  /* Reading pane: offline iframe pointing at the matching 阅读版.html.
+     file:// gives the iframe a separate origin, so the parent only sets src. */
+  .readingFrameWrap { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  #readingFrame { width: 100%; height: 100%; border: 0; display: block; background: var(--surface); }
+  .readingEmpty {
+    position: absolute; inset: 0; display: none;
+    align-items: center; justify-content: center; flex-direction: column;
+    gap: 10px; padding: 24px; text-align: center; color: var(--muted);
+  }
+  .readingEmpty .emptyIcon {
+    width: 42px; height: 42px; border-radius: 12px;
+    background: #f0f3f8; color: #9aa4b2;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 21px; line-height: 1;
+  }
+  .readingEmpty p { margin: 0; font-size: 13px; line-height: 1.8; color: var(--text); }
+  .panel[data-panel="reading"]:fullscreen {
+    width: 100vw; height: 100vh; margin: 0; border: 0; border-radius: 0;
+    background: var(--surface); display: flex; flex-direction: column;
+  }
+  /* Fullscreen reading shows ONLY the 阅读页面 tab. Hiding the 字幕列表
+     switcher prevents users from switching away from the fullscreen element
+     (which would blank the screen). The explicit display also overrides the
+     narrow-screen rule that hides every switch button. */
+  .panel[data-panel="reading"]:fullscreen .switchBtn[data-target="cues"] {
+    display: none;
+  }
+  .panel[data-panel="reading"]:fullscreen .switchBtn[data-target="reading"] {
+    display: inline-block;
+  }
+
+  .mediaBody { padding: 10px 14px 12px; flex: none; }
+  .infoDetails { display: grid; gap: 6px; font-size: 12px; }
+  .infoField { display: grid; grid-template-columns: 6em minmax(0, 1fr); gap: 8px; align-items: baseline; }
+  .infoField > span { color: var(--muted); }
+  .infoField > b { font-weight: 500; }
+  .infoField > :is(b, code) { overflow-wrap: anywhere; }
+
+  .searchWrap { border-bottom: 1px solid var(--border); padding: 9px 10px; flex: none; }
+  .searchBox {
+    display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 10px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .searchBox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .searchIcon { width: 16px; height: 16px; flex: none; color: var(--muted); }
+  .searchBox input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    font: inherit; font-size: 13px; color: var(--text); padding: 0; cursor: text;
+  }
+  .searchBox input::placeholder { color: #9aa4b2; }
+  .searchCount {
+    flex: none; min-width: 46px; text-align: right; white-space: nowrap;
+    font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted);
+  }
+  .navBtn {
+    width: 22px; height: 22px; flex: none; padding: 0; border: 0; background: transparent;
+    border-radius: 5px; color: var(--muted); cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .navBtn:hover { background: #eef2f8; color: var(--accent); }
+  .navBtn:disabled { opacity: .35; cursor: default; background: transparent; color: var(--muted); }
+  .cueList { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 3px 5px; overscroll-behavior: contain; }
+  .cue {
+    display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px;
+    padding: 4px 8px; border-radius: 6px; cursor: pointer; line-height: 1.45;
+    border-left: 3px solid transparent;
+  }
+  .cue:hover { background: #f2f5fa; }
+  .cue .ts { font-variant-numeric: tabular-nums; font-size: 11px; color: var(--muted); padding-top: 1px; }
+  .cue .txt { word-break: break-word; }
+  .cue.active { background: var(--accent-soft); border-left-color: var(--accent); }
+  .cue.active .txt { color: #123d8c; font-weight: 500; }
+  .cue.active .ts { color: var(--accent); }
+  mark.hit { background: #fff0a8; color: inherit; border-radius: 2px; padding: 0 1px; }
+  mark.hit.current {
+    background: #f5a524; color: #fff; border-radius: 3px;
+    box-shadow: 0 0 0 2px #f7c46c;
+  }
+  /* Empty state: a local video imported without its matching subtitle file. */
+  .cueList.isEmpty { display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .cueEmpty { text-align: center; color: var(--muted); max-width: 340px; }
+  .cueEmpty .emptyIcon {
+    width: 42px; height: 42px; margin: 0 auto 12px; border-radius: 12px;
+    background: #f0f3f8; color: #9aa4b2;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 21px; line-height: 1;
+  }
+  .cueEmpty p { margin: 0 0 14px; font-size: 13px; line-height: 1.8; color: var(--text); }
+
+  kbd { background: #eceff4; border: 1px solid var(--border); border-radius: 4px; padding: 1px 5px; font-size: 11px; }
+
+  /* Narrow layout: the document scrolls, with a bounded subtitle list. */
+  @media (max-width: 940px) {
+    html { overflow-y: auto; }
+    body { height: auto; min-height: 100%; overflow: visible; }
+    .app { height: auto; min-height: 100dvh; padding: 10px 12px; gap: 8px; }
+    .infoWrap { position: static; }
+    .tooltip { inset-inline: 0; width: auto; max-width: none; }
+    .toolbar { min-width: 0; max-width: 100%; }
+    #demoSelect { min-width: 0; max-width: 100%; }
+    main {
+      flex: none;
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-rows: auto auto;
+      row-gap: 10px;
+    }
+    .videoCard {
+      grid-column: 1; grid-row: 1; margin: 0; width: 100%; min-width: 0;
+      aspect-ratio: 16 / 9; min-height: 180px; max-height: min(52dvh, 440px);
+    }
+    .videoCard:fullscreen { aspect-ratio: auto; max-height: none; }
+    .videoWrap { min-height: 0; }
+    .splitter { display: none; }
+    .tabHost {
+      display: flex; flex-direction: column; min-height: 0;
+      grid-column: 1; grid-row: 2; margin-top: 0;
+    }
+    .tabBar { display: flex; gap: 4px; padding: 0 4px; flex: none; }
+    .tabBtn {
+      background: transparent; border: 1px solid transparent; border-bottom: 2px solid transparent;
+      padding: 8px clamp(6px, 2vw, 14px); border-radius: 8px 8px 0 0; cursor: pointer;
+      font: inherit; font-size: 13px; color: var(--muted); white-space: nowrap;
+    }
+    .tabBtn:hover { color: var(--accent); }
+    .tabBtn.active {
+      color: var(--accent); background: var(--surface); font-weight: 600;
+      border-color: var(--border); border-bottom-color: var(--accent);
+    }
+    .panelTab { display: none; }
+    .rightSwitch .switchBtn { display: none; }
+    .rightSwitch[data-tools="false"] { display: none; }
+    .rightSwitch[data-tools="true"] { justify-content: flex-end; padding: 5px 8px; }
+    .panel[data-panel="media"], .panel[data-panel="cues"], .panel[data-panel="reading"] {
+      margin: 0; grid-column: auto; grid-row: auto;
+    }
+    .tabHost > .panel[data-panel]:not(.active) { display: none; }
+    .tabHost > .panel.active { display: flex; }
+    .cueList { flex: none; max-height: clamp(180px, 50dvh, 520px); }
+    .panel[data-panel="reading"]:not(:fullscreen) .readingFrameWrap { flex: none; }
+    .panel[data-panel="reading"]:not(:fullscreen) #readingFrame { height: var(--reading-content-height, min(68dvh, 640px)); }
+    .panel[data-panel="reading"]:not(:fullscreen) .readingEmpty { position: static; }
+  }
+  @media (max-width: 480px) {
+    .controls { gap: 5px; padding: 7px 6px; }
+    .controls button { width: 30px; height: 30px; }
+    .time { min-width: 0; }
+    #seek { min-width: 32px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="titleRow">
+      <h1>个人音视频工作台</h1>
+      <div class="infoWrap" id="infoWrap">
+        <button class="infoBtn" id="infoBtn" type="button" aria-label="使用说明" aria-expanded="false" title="使用说明">i</button>
+        <div class="tooltip" id="tooltip" role="tooltip">
+          <p><strong>交给 Agent 整理</strong>。把本机音视频和已有字幕交给你常用的 Agent，由它调用工作台命令处理。</p>
+          <p>视频支持 MP4、MKV、WebM 和 MOV。音频支持 WAV、MP3、M4A 和 FLAC。</p>
+          <p>点击字幕、拖动时间轴或点击音频波形，可跳到对应位置。播放过程中字幕会同步高亮。</p>
+          <p>快捷键 <kbd>空格</kbd> 播放或暂停，<kbd>←</kbd><kbd>→</kbd> 前后 5 秒，<kbd>↑</kbd><kbd>↓</kbd> 上一条或下一条字幕。点击视频画面也可播放或暂停。</p>
+          <p>拖动中间分隔线可调整左右宽度（双击复原）。</p>
+          <p>新增、改名或移除素材时，请让 Agent 更新工作台。完成后刷新页面就能看到结果。</p>
+          <p>工作台先在本机把音视频转成逐字稿。你使用的 Agent 再根据这份原文整理摘要、要点和章节，形成精读页。精读页会随素材切换，也可全屏阅读。</p>
+        </div>
+      </div>
+    </div>
+    <div class="toolbar">
+      <select id="demoSelect" title="字幕对齐示例演示">
+        <option value="demo-mp4">默认演示 · 视频</option>
+      </select>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="card videoCard">
+      <div class="videoWrap">
+        <video id="video" playsinline preload="metadata"></video>
+        <section class="waveform" id="waveform" hidden aria-label="音频波形">
+          <h2>音频波形</h2>
+          <svg id="wavePlot" viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true">
+            <line class="wave-axis" x1="0" x2="1000" y1="80" y2="80"></line>
+            <path id="wavePeaks"></path>
+            <line class="wave-position" id="wavePosition" x1="0" x2="0" y1="0" y2="160"></line>
+          </svg>
+          <p id="waveHint">点击波形定位，也可用下方时间轴拖动。</p>
+        </section>
+        <div id="placeholder">
+          <strong>未加载音视频</strong>
+          <span>请确认页面与同目录下的素材一起保留。</span>
+        </div>
+        <div id="playFlash" aria-hidden="true">
+          <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6L19 12z"></path></svg>
+          <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1"></rect><rect x="13.5" y="5" width="4" height="14" rx="1"></rect></svg>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="playBtn" title="播放 / 暂停（空格）">▶</button>
+        <span class="time" id="curTime">00:00.0</span>
+        <input type="range" id="seek" min="0" max="0" step="0.01" value="0" title="拖动时间轴">
+        <span class="time right" id="durTime">00:00.0</span>
+        <select id="rate" title="播放速度">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2.0×</option>
+        </select>
+        <button id="fullBtn" type="button" title="全屏" aria-label="全屏">
+          <svg class="icon-enter" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path>
+          </svg>
+          <svg class="icon-exit" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"></path>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" title="拖动调整左右宽度，双击恢复默认">
+      <span class="grip default">⋮</span>
+      <span class="grip hover">◀▶</span>
+    </div>
+
+    <div class="tabHost" id="tabHost">
+      <div class="tabBar" id="tabBar">
+        <button class="tabBtn" data-target="media" type="button">音视频信息</button>
+        <button class="tabBtn active" data-target="cues" type="button">字幕列表</button>
+        <button class="tabBtn" data-target="reading" type="button">阅读页面</button>
+      </div>
+
+      <section class="card panel" data-panel="media">
+        <div class="panelTab">音视频信息</div>
+        <div class="mediaBody">
+          <div class="infoDetails">
+            <div class="infoField"><span>工作目录</span><code id="infoWorkspacePath"></code></div>
+            <div class="infoField"><span>原始文件名</span><b id="infoVideo"></b></div>
+            <div class="infoField"><span>当前播放文件</span><code id="infoManagedPath"></code></div>
+            <div class="infoField"><span>字幕文件</span><code id="infoSubtitlePath"></code></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card panel active right-active" data-panel="cues">
+        <div class="rightSwitch" data-tools="false">
+          <button class="switchBtn active" data-target="cues" type="button">字幕列表</button>
+          <button class="switchBtn" data-target="reading" type="button">阅读页面</button>
+        </div>
+        <div class="searchWrap">
+          <div class="searchBox" id="searchBox">
+            <svg class="searchIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.6-3.6"></path>
+            </svg>
+            <input id="search" placeholder="搜索字幕…" title="回车下一个，Shift + 回车上一个">
+            <span class="searchCount" id="searchCount" aria-live="polite"></span>
+            <button class="navBtn" id="prevMatch" type="button" title="上一个（Shift + 回车）" aria-label="上一个匹配">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10L8 5.5l4.5 4.5"></path></svg>
+            </button>
+            <button class="navBtn" id="nextMatch" type="button" title="下一个（回车）" aria-label="下一个匹配">
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6L8 10.5l4.5-4.5"></path></svg>
+            </button>
+          </div>
+        </div>
+        <div id="cueList" class="cueList"></div>
+      </section>
+
+      <section class="card panel" data-panel="reading">
+        <div class="rightSwitch" data-tools="true">
+          <button class="switchBtn" data-target="cues" type="button">字幕列表</button>
+          <button class="switchBtn active" data-target="reading" type="button">阅读页面</button>
+          <span class="switchSpacer"></span>
+          <button class="toolBtn" id="readingFullBtn" type="button" title="全屏阅读" aria-label="全屏阅读">
+            <svg class="icon-enter" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"></path></svg>
+            <svg class="icon-exit" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"></path></svg>
+          </button>
+          <a class="toolBtn disabled" id="readingOpen" href="#" target="_blank" rel="noopener" title="新窗口打开阅读版" aria-label="新窗口打开阅读版">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h6"></path></svg>
+          </a>
+        </div>
+        <div class="readingFrameWrap">
+          <iframe id="readingFrame" title="阅读版" src="about:blank"></iframe>
+          <div class="readingEmpty" id="readingEmpty">
+            <div class="emptyIcon">▤</div>
+            <p>该素材暂无阅读版。<br>请先通过「本地转写 → 整理排版」工作流生成对应的阅读版 HTML。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script id="demo-cues-data" type="application/json">{"cues":[{"start":0.0,"end":1.9,"text":"欢迎使用个人音视频工作台"},{"start":2.033,"end":3.533,"text":"它使用本机安装的小模型"},{"start":3.533,"end":4.866,"text":"处理你电脑里的录播课"},{"start":4.9,"end":6.266,"text":"访谈和录音文件"},{"start":6.266,"end":7.8,"text":"每条素材都有逐字稿"},{"start":7.8,"end":9.333,"text":"同步字幕和精读页"},{"start":9.333,"end":10.4,"text":"打开一个播放页"},{"start":10.4,"end":11.466,"text":"就能边看边读"},{"start":11.466,"end":12.633,"text":"也能边听边查"},{"start":12.633,"end":14.066,"text":"多个素材汇总在一处"},{"start":14.066,"end":15.466,"text":"通过下拉列表切换"},{"start":15.466,"end":17.066,"text":"音视频文件识别转写"},{"start":17.066,"end":18.7,"text":"由本机安装的小模型处理"},{"start":18.7,"end":19.533,"text":"播放时"},{"start":19.533,"end":21.366,"text":"字幕列表会跟随进度高亮"},{"start":21.366,"end":22.666,"text":"点击任意一行字幕"},{"start":22.666,"end":24.033,"text":"就能跳回对应片段"},{"start":24.166,"end":25.366,"text":"还可以拖动进度条"},{"start":25.366,"end":27.033,"text":"或者点击音频波形定位"},{"start":27.033,"end":28.2,"text":"想找某句话"},{"start":28.2,"end":29.966,"text":"在搜索框输入关键词"},{"start":29.966,"end":31.5,"text":"按回车键找下一处"},{"start":31.5,"end":32.666,"text":"调快播放速度"},{"start":32.666,"end":33.9,"text":"字幕也会跟着走"},{"start":33.9,"end":34.866,"text":"在阅读页面"},{"start":34.866,"end":36.433,"text":"可以看精读和逐字稿"},{"start":36.433,"end":37.4,"text":"你使用的 Agent"},{"start":37.4,"end":38.666,"text":"会根据本地小模型"},{"start":38.666,"end":40.833,"text":"识别的音视频文件的逐字稿原文"},{"start":40.833,"end":41.7,"text":"整理成摘要"},{"start":41.7,"end":42.833,"text":"要点和章节"},{"start":42.833,"end":43.866,"text":"想核对原话"},{"start":43.866,"end":45.2,"text":"就切到「转写原文」"},{"start":45.2,"end":46.766,"text":"从下拉列表切换素材"},{"start":46.766,"end":48.6,"text":"字幕和精读页会一起切换"},{"start":48.6,"end":50.4,"text":"音频支持 WAV"},{"start":50.4,"end":51.2,"text":"MP3"},{"start":51.2,"end":52.866,"text":"M4A 和 FLAC"},{"start":52.866,"end":54.433,"text":"视频支持 MP4"},{"start":54.433,"end":55.233,"text":"MKV"},{"start":55.233,"end":56.266,"text":"WebM 和 MOV"},{"start":56.266,"end":58.3,"text":"已有字幕也可以一起交给 Agent"},{"start":58.3,"end":58.933,"text":"新增"},{"start":58.933,"end":59.6,"text":"改名"},{"start":59.6,"end":60.5,"text":"移除素材"},{"start":60.5,"end":61.6,"text":"请让 Agent 操作"},{"start":61.6,"end":63.833,"text":"工作台页面会展示更新后的成果"},{"start":63.833,"end":66.366,"text":"首次使用需要联网下载所需小模型文件"},{"start":66.366,"end":67.333,"text":"Agent 处理完"},{"start":67.333,"end":68.6,"text":"就可以在本机打开生成的"},{"start":68.6,"end":69.766,"text":"个人音视频工作台"},{"start":69.766,"end":70.766,"text":"播放音视频"},{"start":70.766,"end":72.133,"text":"查字幕和看精读"},{"start":72.133,"end":74.666,"text":"个人音视频工作台由一人AI突围创作"},{"start":74.666,"end":76.5,"text":"一人AI突围教育平台官网"},{"start":76.5,"end":78.233,"text":"https://www.agentschool.me"}],"audioPeaks":[4,461,19510,5383,4430,6781,7001,7775,8196,4087,4156,5009,2701,5933,7328,5359,4204,1838,10,2,0,18,16447,4101,11580,6653,6174,9481,9978,5096,6191,4890,4325,2499,2978,1190,5752,4300,2046,7987,11455,4158,4184,6013,8182,2608,117,10,7,48,13013,2166,8039,7656,3758,5309,4249,4172,2292,5737,38,13,0,15,8519,12234,13136,6632,13515,11842,5269,5083,2253,3763,7784,2481,182,8,9,477,6431,6098,4735,8661,6332,280,3416,3220,3039,3420,4559,38,10,0,775,17493,7084,5690,11104,13877,8927,5343,292,13,10,6694,6101,7149,7171,6931,5320,3422,2176,1297,14,9,1787,3339,6249,2267,6633,6765,2606,2113,35,9,0,918,7083,8618,4870,7424,13452,7429,2937,4515,2221,2167,7293,27,11,10,4888,9863,6047,16216,11936,5249,2241,487,5410,6787,195,8,0,14,7572,5442,9643,3833,7662,8178,5871,7466,4956,4935,3834,2916,569,15,11,1651,10983,8111,1881,10985,7717,5013,4916,3791,4911,1770,2222,2983,1470,7,3,9,13886,15207,17073,3467,7861,5436,38,35,68,8504,11078,9012,6315,5098,4512,8761,7474,5317,2767,2781,9827,11172,5594,89,10,0,9,8162,4834,4129,9619,6666,4676,3511,3644,7302,4690,163,14,46,5390,5177,12170,10172,3472,6456,4610,1390,6524,6703,1406,12,1,6,4848,15481,6556,3278,8812,5371,3873,3197,5619,9782,1099,15,22,8353,6735,4060,875,2975,4836,3084,2959,7226,2140,3247,8282,5788,17,7,0,13,198,12679,16152,9227,5581,5639,14720,10492,67,5,6,1576,12022,10431,5706,3995,17013,5195,6667,6734,12994,6095,5867,1670,1787,39,4,0,7,16314,7873,6626,8844,12601,5607,3006,1318,5249,1690,2579,516,6,0,4,334,16245,12930,7353,8284,7609,4943,4248,3084,19,11,23,9934,8549,6750,2247,3373,6294,4770,472,124,9,0,7,12137,15343,10306,6437,7710,7160,8295,40,20,13,7260,4868,5897,4038,3818,3612,1732,3458,3178,5069,5189,866,31,3,0,48,4087,7862,10258,7686,3203,3911,3676,76,43,6765,5954,3053,5411,3484,3397,3647,4485,1556,1632,1278,14,3,1073,9678,11998,10730,5705,9621,9173,5443,6297,6271,6894,5041,8408,4764,621,3868,4895,3661,265,9,9,1114,8093,4986,3567,6902,5783,3691,26,9,9034,9159,726,411,2059,10879,2347,1005,55,9,0,18,10733,14374,9114,9658,7956,12851,14107,207,14,12,4578,3579,8577,5903,8497,2729,2333,2853,3573,703,11,1,5,622,8192,15593,15808,16098,6838,6806,3976,8613,8274,4712,9435,7043,428,8,8,2368,12487,12298,10335,4011,4043,3993,6625,1518,6668,4004,388,6969,7953,1325,13,6,5,8,3869,5020,5301,5656,6533,6675,99,4398,8831,7521,3584,4262,4943,3116,2335,10,14,6368,3616,3274,10297,13804,1275,14,15,9757,3226,5826,6998,5927,7158,8129,6810,6419,4909,4791,2593,2426,19,3,0,8,357,7165,7453,5386,6249,5927,6172,7138,6082,3729,4239,3494,9594,33,14,8833,9090,5420,6603,4535,4387,11,6,11463,11708,7385,5376,5233,4782,191,31,10,0,9,4517,14069,2818,8938,9814,5080,3844,6323,3956,1236,11144,12163,4977,7231,5196,2688,292,2,0,2,58,5607,10518,8849,953,12,1615,10331,1894,2841,1244,32,24,3419,4885,5761,4452,4997,8676,5669,10,9,927,8538,11128,5247,3834,1121,10661,4367,1335,6,2,3528,9045,11504,11083,8731,8548,10568,4359,7607,4357,1770,5105,9069,3595,6894,4111,2492,2946,294,10,7,0,11,1571,14017,7470,8385,7162,4294,14805,11685,9331,2270,12218,6933,2205,2332,4410,4258,3135,4408,4657,4059,5680,262,9,0,5,7889,4752,4240,8181,5790,10600,6512,381,24,444,5095,5507,7645,4323,1268,3893,6089,6820,4424,3174,4725,6509,4285,2695,2597,3097,2375,5062,6689,2906,4357,807,10,12,11046,11474,10673,2918,4247,1540,2403,1632,13,316,12238,9422,7527,3760,3320,2200,3109,2965,2543,1941,15,9,0,8,12221,11107,5496,4872,7625,3583,4844,10629,3522,9227,5074,7698,6322,5409,11742,11923,2870,5512,4038,6104,1671,35,11,0,7,5813,15470,11017,16391,16345,3880,7534,6443,11404,2960,2551,8043,11584,4968,178,8,0,7,13,504,13383,4819,7181,4042,3182,8499,7422,5216,2691,3309,2515,94,12,8,0]}</script>
+<script id="demo-reading-data" type="application/json">"<!doctype html>\n<html lang=\"zh-CN\"><head><meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>个人音视频工作台 · 默认演示<\/title>\n<style>\n:root{\n  --bg:#f6f8fb; --surface:#ffffff; --surface-2:#f0f3f8; --text:#1b2430;\n  --muted:#6b7686; --border:#e2e8f0; --accent:#2b5cd9; --accent-soft:#e8efff;\n  --accent-2:#0f9d76; --warn:#f5a524; --shadow:0 2px 14px rgba(22,38,66,.06);\n  --radius:14px; --maxw:1180px;\n}\nbody[data-theme=\"dark\"]{\n  --bg:#11151b; --surface:#1a2029; --surface-2:#232b36; --text:#e6ebf3;\n  --muted:#9aa7b8; --border:#2c3644; --accent:#7aa2ff; --accent-soft:#243352;\n  --accent-2:#4fd1a5; --warn:#f7c46c; --shadow:0 2px 14px rgba(0,0,0,.25);\n}\n*{box-sizing:border-box}\nhtml{scroll-behavior:smooth}\nhtml[data-page-flow]{overflow:hidden;scroll-behavior:auto}\nhtml[data-page-flow] .topbar,html[data-page-flow] .toc{position:static}\nhtml[data-page-flow] #progress,html[data-page-flow] #toTop{display:none}\nbody{margin:0;background:var(--bg);color:var(--text);\n  font-family:\"PingFang SC\",\"Microsoft YaHei\",\"Segoe UI\",system-ui,-apple-system,sans-serif;\n  font-size:15px;line-height:1.85}\na{color:var(--accent);text-decoration:none}\na:hover{text-decoration:underline}\n#progress{position:fixed;top:0;left:0;height:3px;width:0;background:var(--accent);z-index:99;transition:width .1s linear}\n.wrap{max-width:var(--maxw);margin:0 auto;padding:0 20px}\n\n/* top bar */\n.topbar{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);\n  backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}\n.topbarInner{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-block:14px}\n.brand{flex:1;min-width:220px}\n.brand h1{font-size:19px;margin:0 0 2px;font-weight:650;letter-spacing:.2px}\n.brand p{margin:0;font-size:12px;color:var(--muted)}\n.modeSwitch{display:flex;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:3px;gap:3px}\n.modeSwitch button{border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;\n  padding:7px 15px;border-radius:8px;cursor:pointer;white-space:nowrap}\n.modeSwitch button.active{background:var(--surface);color:var(--accent);font-weight:600;box-shadow:var(--shadow)}\n.iconBtn{width:36px;height:36px;border-radius:10px;border:1px solid var(--border);\n  background:var(--surface);color:var(--muted);cursor:pointer;font-size:16px}\n.iconBtn:hover{color:var(--accent);border-color:var(--accent)}\n\n/* stat strip */\n.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:22px 0 18px}\n.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);\n  padding:14px 16px;box-shadow:var(--shadow)}\n.stat b{display:block;font-size:21px;line-height:1.3;font-variant-numeric:tabular-nums}\n.stat span{font-size:11px;color:var(--muted);letter-spacing:.5px}\n\n/* layout */\n.layout{display:grid;grid-template-columns:210px minmax(0,1fr);gap:26px;align-items:start;margin-bottom:50px}\n.layout.no-toc{grid-template-columns:minmax(0,1fr)}\n.toc{position:sticky;top:88px;background:var(--surface);border:1px solid var(--border);\n  border-radius:var(--radius);padding:16px 14px;box-shadow:var(--shadow);max-height:calc(100vh - 110px);overflow-y:auto}\n.toc h3{margin:0 0 10px;font-size:12px;color:var(--muted);letter-spacing:1px;font-weight:600}\n.toc a{display:block;font-size:12.5px;color:var(--muted);padding:6px 9px;border-radius:7px;\n  border-left:2px solid transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.toc a:hover{background:var(--surface-2);text-decoration:none}\n.toc a.active{color:var(--accent);border-left-color:var(--accent);background:var(--accent-soft);font-weight:600}\n.toc .tocHead{margin-bottom:12px;padding-bottom:10px;border-bottom:1px solid var(--border)}\n.toc .tocHead a{color:var(--muted)}\n.toc .tocTail{margin-top:12px;padding-top:10px;border-top:1px solid var(--border)}\n.toc .tocTail a{color:var(--muted)}\n.article{min-width:0;grid-column:2}\n.layout.no-toc .article{grid-column:1}\n.view{display:none}\n.view.active{display:block;animation:fade .22s ease}\n@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}\n\n.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);\n  padding:20px 22px;box-shadow:var(--shadow);margin-bottom:18px}\n.card h2,.card h3{margin:0 0 12px;font-size:16px}\n.eyebrow{font-size:11px;letter-spacing:1.4px;color:var(--accent);font-weight:700;margin:0 0 8px}\n.summary p{margin:0 0 9px}\n.summary p:last-child{margin-bottom:0}\n.highlights{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px;margin-top:14px}\n.highlight{background:var(--accent-soft);border-radius:10px;padding:10px 13px;font-size:13px;line-height:1.6}\n.highlight::before{content:\"▸\";color:var(--accent);margin-right:7px;font-weight:700}\n.keywords{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}\n.kw{background:var(--surface-2);border:1px solid var(--border);border-radius:999px;\n  padding:5px 12px;font-size:12px;color:var(--muted)}\n.kw.hot{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}\n\n/* charts */\n.bars{display:flex;flex-direction:column;gap:9px;margin-top:6px}\n.barRow{display:grid;grid-template-columns:130px minmax(0,1fr) 86px;gap:10px;align-items:center;font-size:12px}\n.barLabel{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.barTrack{height:9px;background:var(--surface-2);border-radius:99px;overflow:hidden}\n.barFill{height:100%;border-radius:99px;background:linear-gradient(90deg,var(--accent),var(--accent-2))}\n.barValue{text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}\n.timelineWrap{margin-top:8px}\n.timelineScroll{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain}\n.timelineScroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}\n.timelineTrack{width:max-content;min-width:100%}\n.timeline{display:flex;align-items:flex-end;gap:2px;height:90px;padding:8px 6px 0;\n  background:var(--surface-2);border-radius:10px}\n.tlBar{flex:1 0 4px;background:linear-gradient(180deg,var(--accent),var(--accent-2));\n  border-radius:2px 2px 0 0;opacity:.85}\n.tlBar:hover{opacity:1}\n.tlAxis{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:6px}\n.chartNote{font-size:11.5px;color:var(--muted);margin:8px 0 0}\ncode{background:var(--surface-2);border-radius:4px;padding:1px 5px;font-size:12px}\nfigure.chartCard{margin:16px 0 0;padding:16px;background:var(--surface-2);border-radius:12px}\nfigure.chartCard figcaption{font-size:13px;font-weight:600;margin-bottom:10px}\n\n/* chapters */\n.chapter{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);\n  padding:22px 24px;box-shadow:var(--shadow);margin-bottom:16px;scroll-margin-top:88px}\n.chapterHead{display:flex;align-items:baseline;gap:11px;margin-bottom:14px;flex-wrap:wrap}\n.chapterNo{font-size:12px;font-weight:700;color:var(--accent);background:var(--accent-soft);\n  border-radius:6px;padding:3px 8px;font-variant-numeric:tabular-nums}\n.chapter h2{margin:0;font-size:18px;font-weight:650;flex:1;min-width:180px}\n.timeChip{font-size:11px;color:var(--muted);background:var(--surface-2);border-radius:99px;padding:3px 10px}\n.chapter p{margin:0 0 12px}\n.chapter p:last-child{margin-bottom:0}\nul.points{margin:14px 0 0;padding-left:0;list-style:none;display:grid;gap:9px}\nul.points li{position:relative;padding-left:22px;font-size:14px;line-height:1.7}\nul.points li::before{content:\"\";position:absolute;left:4px;top:9px;width:7px;height:7px;\n  border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\nblockquote{margin:16px 0 0;padding:12px 16px;border-left:3px solid var(--accent);\n  background:var(--accent-soft);border-radius:0 10px 10px 0;color:var(--text);font-size:14px}\n.tableWrap{overflow-x:auto;margin-top:16px}\ntable{border-collapse:collapse;width:100%;font-size:13px}\nth,td{border:1px solid var(--border);padding:8px 11px;text-align:left}\nth{background:var(--surface-2);font-weight:600}\n.conclusion{border-left:4px solid var(--accent-2)}\n\n/* raw transcript view */\n.notice{background:var(--accent-soft);color:var(--accent);border-radius:10px;\n  padding:10px 14px;font-size:12.5px;margin-bottom:14px}\n.rawText{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);\n  padding:24px 26px;box-shadow:var(--shadow)}\n.rawText p{margin:0 0 17px;text-indent:0;line-height:2}\n.rawText p:last-child{margin-bottom:0}\n.rawText .pno{display:inline-block;min-width:30px;color:var(--muted);font-size:11px;\n  font-variant-numeric:tabular-nums;user-select:none}\n.rawTools{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}\n.rawCount{font-size:12px;color:var(--muted)}\n\nfooter{border-top:1px solid var(--border);padding:18px 0 34px;color:var(--muted);font-size:11.5px}\n#toTop{position:fixed;right:22px;bottom:22px;width:40px;height:40px;border-radius:50%;\n  border:1px solid var(--border);background:var(--surface);color:var(--accent);cursor:pointer;\n  box-shadow:var(--shadow);display:none;font-size:17px;z-index:30}\n#toTop.show{display:block}\n\n@media (max-width:900px){\n  .layout,.layout.no-toc{grid-template-columns:1fr;gap:14px}\n  .article,.layout.no-toc .article{grid-column:1}\n  .toc{position:static;max-height:none;display:flex;flex-wrap:wrap;gap:4px;align-items:center}\n  .toc h3{width:100%;margin-bottom:4px}\n  .toc .tocHead{width:100%;margin-bottom:4px;display:flex;gap:6px}\n  .toc .tocTail{width:100%;margin-top:4px;display:flex;gap:6px}\n  .barRow{grid-template-columns:96px minmax(0,1fr) 72px}\n  .chapter{padding:18px}\n  .rawText{padding:18px}\n}\n@media print{\n  .topbar,.toc,#toTop,#progress,.modeSwitch,.iconBtn,.rawTools{display:none!important}\n  body{background:#fff;color:#000}\n  .view{display:block!important}\n  .card,.chapter,.rawText{box-shadow:none;border:1px solid #ccc;break-inside:avoid}\n  .layout{display:block}\n  .timelineTrack{width:100%}\n  .tlBar{flex:1 1 0}\n}\n@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto}}\n<\/style><\/head>\n<body data-theme=\"light\">\n<div id=\"progress\"><\/div>\n<header class=\"topbar\"><div class=\"wrap topbarInner\">\n  <div class=\"brand\"><h1>个人音视频工作台 · 默认演示<\/h1><p>本机转写、同步回放与精读<\/p><\/div>\n  <div class=\"modeSwitch\" role=\"tablist\" aria-label=\"阅读模式\">\n    <button type=\"button\" data-mode=\"reading\" class=\"active\" role=\"tab\" aria-selected=\"true\">整理阅读<\/button>\n    <button type=\"button\" data-mode=\"raw\" role=\"tab\" aria-selected=\"false\">转写原文<\/button>\n  <\/div>\n  <button class=\"iconBtn\" id=\"themeBtn\" type=\"button\" title=\"切换深色\">◐<\/button>\n<\/div><\/header>\n<div class=\"wrap\">\n  <div class=\"stats\"><div class=\"stat\"><b>479<\/b><span>原文字符<\/span><\/div><div class=\"stat\"><b>4<\/b><span>整理章节<\/span><\/div><div class=\"stat\"><b>376<\/b><span>整理版字符<\/span><\/div><div class=\"stat\"><b>0<\/b><span>要点条目<\/span><\/div><\/div>\n  <div class=\"layout\">\n    <nav class=\"toc\" aria-label=\"目录\"><h3>目录<\/h3><div class=\"tocHead\"><a href=\"#summary\">摘要与要点<\/a><a href=\"#overview\">结构概览<\/a><\/div><a href=\"#sec-1\" title=\"把本机录播课、访谈和录音整理到一处\">01 · 把本机录播课、访谈和录音整理到一处<\/a><a href=\"#sec-2\" title=\"想找一句话，用字幕或波形定位\">02 · 想找一句话，用字幕或波形定位<\/a><a href=\"#sec-3\" title=\"先看整理阅读，要核对就看原文\">03 · 先看整理阅读，要核对就看原文<\/a><a href=\"#sec-4\" title=\"把自己的音视频和已有字幕交给 Agent\">04 · 把自己的音视频和已有字幕交给 Agent<\/a><div class=\"tocTail\"><a href=\"#conclusion\">总结<\/a><\/div><\/nav>\n    <main class=\"article\">\n      <div class=\"view active\" id=\"view-reading\">\n        <section class=\"card summary\" id=\"summary\"><p class=\"eyebrow\">EXECUTIVE SUMMARY<\/p><h2>摘要<\/h2><p>把电脑里的录播课、访谈和录音交给 Agent。工作台用本机安装的小模型转写音视频，再把逐字稿、字幕和精读页收在一起。<\/p><p>在播放页切换素材、用字幕定位原话，或者先看整理阅读，再切回原文核对。已有字幕也可以一起交给 Agent。<\/p><div class=\"highlights\"><div class=\"highlight\">录播课、访谈和录音汇总到一个页面，从下拉列表切换。<\/div><div class=\"highlight\">字幕跟随播放，点击字幕、进度条或音频波形可定位。<\/div><div class=\"highlight\">Agent 根据逐字稿整理摘要、要点和章节。<\/div><div class=\"highlight\">新增、改名和移除素材都由 Agent 完成。<\/div><\/div><\/section><section class=\"card\" id=\"overview\"><p class=\"eyebrow\">STRUCTURE<\/p><h2>结构概览<\/h2><h3>各章节篇幅<\/h3><div class=\"bars\"><div class=\"barRow\"><span class=\"barLabel\" title=\"把本机录播课、访谈和录音整理到一处\">把本机录播课、访谈和录音整理到一处<\/span><div class=\"barTrack\"><div class=\"barFill\" style=\"width:71.8%\"><\/div><\/div><span class=\"barValue\">89 字<\/span><\/div><div class=\"barRow\"><span class=\"barLabel\" title=\"想找一句话，用字幕或波形定位\">想找一句话，用字幕或波形定位<\/span><div class=\"barTrack\"><div class=\"barFill\" style=\"width:70.2%\"><\/div><\/div><span class=\"barValue\">87 字<\/span><\/div><div class=\"barRow\"><span class=\"barLabel\" title=\"先看整理阅读，要核对就看原文\">先看整理阅读，要核对就看原文<\/span><div class=\"barTrack\"><div class=\"barFill\" style=\"width:61.3%\"><\/div><\/div><span class=\"barValue\">76 字<\/span><\/div><div class=\"barRow\"><span class=\"barLabel\" title=\"把自己的音视频和已有字幕交给 Agent\">把自己的音视频和已有字幕交给 Agent<\/span><div class=\"barTrack\"><div class=\"barFill\" style=\"width:100.0%\"><\/div><\/div><span class=\"barValue\">124 字<\/span><\/div><\/div><div class=\"timelineWrap\"><div class=\"timelineScroll\" role=\"region\" tabindex=\"0\" aria-label=\"内容密度时间轴\"><div class=\"timelineTrack\"><div class=\"timeline\"><div class=\"tlBar\" style=\"height:46.2%\" title=\"00:00 · 12 字\"><\/div><div class=\"tlBar\" style=\"height:42.3%\" title=\"00:02 · 11 字\"><\/div><div class=\"tlBar\" style=\"height:38.5%\" title=\"00:03 · 10 字\"><\/div><div class=\"tlBar\" style=\"height:26.9%\" title=\"00:04 · 7 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"00:06 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:07 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:26.9%\" title=\"00:09 · 7 字\"><\/div><div class=\"tlBar\" style=\"height:23.1%\" title=\"00:10 · 6 字\"><\/div><div class=\"tlBar\" style=\"height:23.1%\" title=\"00:11 · 6 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"00:12 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:14 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"00:15 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:42.3%\" title=\"00:17 · 11 字\"><\/div><div class=\"tlBar\" style=\"height:11.5%\" title=\"00:18 · 3 字\"><\/div><div class=\"tlBar\" style=\"height:42.3%\" title=\"00:19 · 11 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:21 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:22 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:24 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:38.5%\" title=\"00:25 · 10 字\"><\/div><div class=\"tlBar\" style=\"height:19.2%\" title=\"00:27 · 5 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"00:28 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:29 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:23.1%\" title=\"00:31 · 6 字\"><\/div><div class=\"tlBar\" style=\"height:26.9%\" title=\"00:32 · 7 字\"><\/div><div class=\"tlBar\" style=\"height:19.2%\" title=\"00:33 · 5 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"00:34 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:38.5%\" title=\"00:36 · 10 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:37 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:53.8%\" title=\"00:38 · 14 字\"><\/div><div class=\"tlBar\" style=\"height:19.2%\" title=\"00:40 · 5 字\"><\/div><div class=\"tlBar\" style=\"height:19.2%\" title=\"00:41 · 5 字\"><\/div><div class=\"tlBar\" style=\"height:19.2%\" title=\"00:42 · 5 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"00:43 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"00:45 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:42.3%\" title=\"00:46 · 11 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:48 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:11.5%\" title=\"00:50 · 3 字\"><\/div><div class=\"tlBar\" style=\"height:38.5%\" title=\"00:51 · 10 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"00:52 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:11.5%\" title=\"00:54 · 3 字\"><\/div><div class=\"tlBar\" style=\"height:38.5%\" title=\"00:55 · 10 字\"><\/div><div class=\"tlBar\" style=\"height:65.4%\" title=\"00:56 · 17 字\"><\/div><div class=\"tlBar\" style=\"height:7.7%\" title=\"00:58 · 2 字\"><\/div><div class=\"tlBar\" style=\"height:7.7%\" title=\"00:58 · 2 字\"><\/div><div class=\"tlBar\" style=\"height:15.4%\" title=\"00:59 · 4 字\"><\/div><div class=\"tlBar\" style=\"height:42.3%\" title=\"01:00 · 11 字\"><\/div><div class=\"tlBar\" style=\"height:53.8%\" title=\"01:01 · 14 字\"><\/div><div class=\"tlBar\" style=\"height:65.4%\" title=\"01:03 · 17 字\"><\/div><div class=\"tlBar\" style=\"height:34.6%\" title=\"01:06 · 9 字\"><\/div><div class=\"tlBar\" style=\"height:42.3%\" title=\"01:07 · 11 字\"><\/div><div class=\"tlBar\" style=\"height:30.8%\" title=\"01:08 · 8 字\"><\/div><div class=\"tlBar\" style=\"height:19.2%\" title=\"01:09 · 5 字\"><\/div><div class=\"tlBar\" style=\"height:26.9%\" title=\"01:10 · 7 字\"><\/div><div class=\"tlBar\" style=\"height:65.4%\" title=\"01:12 · 17 字\"><\/div><div class=\"tlBar\" style=\"height:46.2%\" title=\"01:14 · 12 字\"><\/div><div class=\"tlBar\" style=\"height:100.0%\" title=\"01:16 · 26 字\"><\/div><\/div><div class=\"tlAxis\"><span>00:00<\/span><span>00:39<\/span><span>01:18<\/span><\/div><\/div><\/div><p class=\"chartNote\">按上游 <code>chunks.json<\/code> 的每个分块统计字符数，反映内容密度随时间的变化。<\/p><\/div><h3 style=\"margin-top:18px\">关键词<\/h3><div class=\"keywords\"><span class=\"kw hot\">本机转写<\/span><span class=\"kw hot\">同步字幕<\/span><span class=\"kw hot\">音频波形<\/span><span class=\"kw hot\">精读与原文<\/span><span class=\"kw hot\">Agent<\/span><\/div><\/section><section class=\"chapter\" id=\"sec-1\"><div class=\"chapterHead\"><span class=\"chapterNo\">01<\/span><h2>把本机录播课、访谈和录音整理到一处<\/h2><span class=\"timeChip\">00:00–00:18<\/span><\/div><p>工作台用电脑里安装的小模型处理音视频。每条素材都有逐字稿、同步字幕和精读页。<\/p><p>处理多个文件后，打开同一个播放页，用下拉列表切换素材。回看录播课和回听访谈时，字幕和阅读内容都在手边。<\/p><\/section><section class=\"chapter\" id=\"sec-2\"><div class=\"chapterHead\"><span class=\"chapterNo\">02<\/span><h2>想找一句话，用字幕或波形定位<\/h2><span class=\"timeChip\">00:18–00:33<\/span><\/div><p>播放到哪一句，字幕就高亮到哪里。点字幕可以跳回对应片段，拖动进度条或点击音频波形也可以定位。<\/p><p>只记得几个字时，在搜索框输入关键词，按回车找下一处。调整播放速度时，字幕仍会跟随。<\/p><\/section><section class=\"chapter\" id=\"sec-3\"><div class=\"chapterHead\"><span class=\"chapterNo\">03<\/span><h2>先看整理阅读，要核对就看原文<\/h2><span class=\"timeChip\">00:33–00:48<\/span><\/div><p>Agent 根据本机小模型生成的逐字稿整理摘要、要点和章节，方便快速回顾。<\/p><p>想核对原话时，切到「转写原文」。从下拉列表切换素材时，字幕和精读页会一起更新。<\/p><\/section><section class=\"chapter\" id=\"sec-4\"><div class=\"chapterHead\"><span class=\"chapterNo\">04<\/span><h2>把自己的音视频和已有字幕交给 Agent<\/h2><span class=\"timeChip\">00:48–01:18<\/span><\/div><p>音频支持 WAV、MP3、M4A、FLAC，视频支持 MP4、MKV、WebM、MOV。已有字幕时，可以和媒体一起提供。<\/p><p>新增、改名和移除素材都交给 Agent。首次使用需要联网下载小模型。处理完成后，在本机打开工作台，就可以播放、查字幕和阅读精读。<\/p><\/section><section class=\"card conclusion\" id=\"conclusion\"><p class=\"eyebrow\">TAKEAWAY<\/p><h2>总结<\/h2><p>个人音视频工作台由一人AI突围创作。一人AI突围教育平台官网 https://www.agentschool.me<\/p><\/section>\n      <\/div>\n      <div class=\"view\" id=\"view-raw\"><section class=\"rawTools\"><span class=\"rawCount\">逐字稿 · 4 段 · 479 字符（仅断行，未改动任何字词）<\/span><button class=\"iconBtn\" id=\"copyRaw\" title=\"复制逐字稿\" style=\"width:auto;padding:0 14px;font-size:12px\">复制原文<\/button><\/section><div class=\"notice\">原文取自默认演示字幕，按主题分段。字词和顺序保持与字幕一致。<\/div><div class=\"rawText\" id=\"rawBody\"><p><span class=\"pno\">01<\/span>欢迎使用个人音视频工作台<br>它使用本机安装的小模型<br>处理你电脑里的录播课<br>访谈和录音文件<br>每条素材都有逐字稿<br>同步字幕和精读页<br>打开一个播放页<br>就能边看边读<br>也能边听边查<br>多个素材汇总在一处<br>通过下拉列表切换<br>音视频文件识别转写<br>由本机安装的小模型处理<\/p><p><span class=\"pno\">02<\/span>播放时<br>字幕列表会跟随进度高亮<br>点击任意一行字幕<br>就能跳回对应片段<br>还可以拖动进度条<br>或者点击音频波形定位<br>想找某句话<br>在搜索框输入关键词<br>按回车键找下一处<br>调快播放速度<br>字幕也会跟着走<\/p><p><span class=\"pno\">03<\/span>在阅读页面<br>可以看精读和逐字稿<br>你使用的 Agent<br>会根据本地小模型<br>识别的音视频文件的逐字稿原文<br>整理成摘要<br>要点和章节<br>想核对原话<br>就切到「转写原文」<br>从下拉列表切换素材<br>字幕和精读页会一起切换<\/p><p><span class=\"pno\">04<\/span>音频支持 WAV<br>MP3<br>M4A 和 FLAC<br>视频支持 MP4<br>MKV<br>WebM 和 MOV<br>已有字幕也可以一起交给 Agent<br>新增<br>改名<br>移除素材<br>请让 Agent 操作<br>工作台页面会展示更新后的成果<br>首次使用需要联网下载所需小模型文件<br>Agent 处理完<br>就可以在本机打开生成的<br>个人音视频工作台<br>播放音视频<br>查字幕和看精读<br>个人音视频工作台由一人AI突围创作<br>一人AI突围教育平台官网<br>https://www.agentschool.me<\/p><\/div><\/div>\n    <\/main>\n  <\/div>\n  <footer>本文件由本地转写稿生成，全部内容、样式与脚本已内联，不加载任何外部资源、不产生网络请求。<br>\n  按 <b>1<\/b> / <b>2<\/b> 可在「整理阅读」与「转写原文」间切换。<\/footer>\n<\/div>\n<button id=\"toTop\" type=\"button\" title=\"返回顶部\">↑<\/button>\n<script>\n(function(){\n  var body=document.body, buttons=document.querySelectorAll('.modeSwitch button');\n  var views={reading:document.getElementById('view-reading'),raw:document.getElementById('view-raw')};\n  var progress=document.getElementById('progress'), toTop=document.getElementById('toTop');\n  var toc=document.querySelector('.toc');\n  var topbar=document.querySelector('.topbar');\n  var tocLinks=Array.prototype.slice.call(document.querySelectorAll('.toc a[href^=\"#sec-\"]'));\n  var readingContent=document.querySelector('body > .wrap');\n  var layoutToken=null, heightFrame=0;\n\n  function reportReadingHeight(){\n    if(layoutToken===null || heightFrame)return;\n    heightFrame=requestAnimationFrame(function(){\n      heightFrame=0;\n      if(layoutToken===null)return;\n      // Measure the article, not the viewport, so switching modes can shrink the frame.\n      var height=readingContent.getBoundingClientRect().bottom+window.scrollY;\n      if(height>0)window.parent.postMessage({type:'pmw-reading-height',token:layoutToken,height:height},'*');\n    });\n  }\n\n  if(window.parent!==window){\n    window.addEventListener('message',function(event){\n      var message=event.data;\n      if(event.source!==window.parent || !message || message.type!=='pmw-reading-layout')return;\n      layoutToken=message.flow ? message.token : null;\n      document.documentElement.toggleAttribute('data-page-flow',layoutToken!==null);\n      if(layoutToken!==null)window.scrollTo(0,0);\n      reportReadingHeight();\n    });\n    if(typeof ResizeObserver==='function'){\n      var observer=new ResizeObserver(reportReadingHeight);\n      observer.observe(readingContent);\n      observer.observe(topbar);\n    }\n    window.addEventListener('resize',reportReadingHeight);\n  }\n\n  toc.addEventListener('click',function(event){\n    var anchor=event.target.closest('a[href^=\"#\"]');\n    var target=anchor && document.getElementById(anchor.getAttribute('href').slice(1));\n    if(event.defaultPrevented || !target)return;\n    // A fragment in srcdoc would otherwise resolve against the outer player URL.\n    event.preventDefault();\n    var top=target.getBoundingClientRect().top+window.scrollY;\n    if(layoutToken!==null){\n      window.parent.postMessage({type:'pmw-reading-jump',token:layoutToken,\n        top:top},'*');\n    }else{\n      window.scrollTo({top:Math.max(0,top-topbar.offsetHeight-12)});\n    }\n  });\n\n  function setMode(mode){\n    buttons.forEach(function(b){b.classList.toggle('active',b.dataset.mode===mode);\n      b.setAttribute('aria-selected',b.dataset.mode===mode?'true':'false');});\n    Object.keys(views).forEach(function(k){views[k].classList.toggle('active',k===mode);});\n    var layout=document.querySelector('.layout');\n    layout.classList.toggle('no-toc',mode==='raw');\n    toc.style.display = mode==='reading' ? '' : 'none';\n    try{localStorage.setItem('avts-mode',mode);}catch(e){}\n    onScroll();\n    reportReadingHeight();\n  }\n  buttons.forEach(function(b){b.addEventListener('click',function(){setMode(b.dataset.mode);});});\n  document.addEventListener('keydown',function(e){\n    if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))return;\n    if(e.key==='1')setMode('reading');\n    if(e.key==='2')setMode('raw');\n  });\n  try{var saved=localStorage.getItem('avts-mode');if(saved&&views[saved])setMode(saved);}catch(e){}\n\n  var themeBtn=document.getElementById('themeBtn');\n  function applyTheme(t){body.setAttribute('data-theme',t);\n    themeBtn.textContent=t==='dark'?'☀':'◐';themeBtn.title=t==='dark'?'切换浅色':'切换深色';}\n  try{applyTheme(localStorage.getItem('avts-theme')||'light');}catch(e){applyTheme('light');}\n  themeBtn.addEventListener('click',function(){\n    var next=body.getAttribute('data-theme')==='dark'?'light':'dark';\n    applyTheme(next);try{localStorage.setItem('avts-theme',next);}catch(e){}\n  });\n\n  function onScroll(){\n    var h=document.documentElement.scrollHeight-window.innerHeight;\n    progress.style.width=(h>0?Math.min(100,window.scrollY/h*100):0)+'%';\n    toTop.classList.toggle('show',window.scrollY>420);\n    var current=null;\n    if(views.reading.classList.contains('active')){\n      document.querySelectorAll('.chapter').forEach(function(sec){\n        if(sec.getBoundingClientRect().top<=140)current=sec.id;\n      });\n    }\n    tocLinks.forEach(function(a){a.classList.toggle('active',a.getAttribute('href')==='#'+current);});\n  }\n  window.addEventListener('scroll',onScroll,{passive:true});\n  window.addEventListener('resize',onScroll);\n  toTop.addEventListener('click',function(){window.scrollTo({top:0,behavior:'smooth'});});\n\n  var copyBtn=document.getElementById('copyRaw');\n  if(copyBtn)copyBtn.addEventListener('click',function(){\n    var text=document.getElementById('rawBody').innerText;\n    var done=function(){copyBtn.textContent='已复制';setTimeout(function(){copyBtn.textContent='复制原文';},1400);};\n    if(navigator.clipboard&&navigator.clipboard.writeText){\n      navigator.clipboard.writeText(text).then(done,function(){fallback();});\n    }else fallback();\n    function fallback(){\n      var ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity=0;\n      document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done();}catch(e){}\n      document.body.removeChild(ta);\n    }\n  });\n  onScroll();\n})();\n<\/script>\n<\/body><\/html>\n"</script>
+
+<script>
+"use strict";
+
+const demoData = JSON.parse(document.getElementById("demo-cues-data").textContent);
+const demoDuration = demoData.cues.at(-1)?.end || 0;
+
+function displayDirectory(relativeUrl, fallback) {
+  if (window.location.protocol !== "file:") return fallback;
+  const url = new URL(relativeUrl, window.location.href);
+  const path = decodeURIComponent(url.pathname);
+  if (url.hostname) return "\\\\" + url.hostname + path.replace(/\/$/, "").replace(/\//g, "\\");
+  if (/^\/[A-Za-z]:\//.test(path)) {
+    return (path.length === 4 ? path.slice(1) : path.slice(1, -1)).replace(/\//g, "\\");
+  }
+  return path.replace(/\/$/, "") || "/";
+}
+
+function makeDemoSource(ext, label, audioPeaks) {
+  return {
+    id: "demo-" + ext,
+    label,
+    videoUrl: "demo/默认演示." + ext,
+    videoName: "默认演示." + ext,
+    originalFilename: "默认演示." + ext,
+    workspacePath: displayDirectory("./", "演示素材"),
+    managedPath: "demo/默认演示." + ext,
+    subtitlePath: "demo/默认演示.srt",
+    cues: demoData.cues,
+    duration: demoDuration,
+    audioPeaks,
+    lastTime: 0,
+    reading: "srcdoc:demo"
+  };
+}
+
+const sources = [
+  makeDemoSource("mp4", "默认演示 · 视频"),
+  makeDemoSource("mp3", "默认演示 · 音频", demoData.audioPeaks)
+];
+let currentSourceId = sources[0].id;
+
+/* Each source remembers its own playback position. While a video's metadata
+   is still loading, pendingRestore blocks the frame loop from overwriting the
+   incoming source's saved time with a transient 0. switchToken discards stale
+   loadedmetadata callbacks when the user switches quickly. */
+let pendingRestore = null;
+let switchToken = 0;
+
+function rememberTime(t) {
+  if (pendingRestore !== null) return;
+  const s = currentSource();
+  if (s) s.lastTime = Math.max(0, t);
+}
+
+/* ============================================================
+   PARSE LAYER — pure functions. Portable to React unchanged.
+   ============================================================ */
+
+function toSeconds(value) {
+  const m = String(value).trim().match(/(\d+):(\d{1,2}):(\d{1,2})[,.](\d{1,3})/);
+  if (m) {
+    return (+m[1]) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / Math.pow(10, m[4].length);
+  }
+  const m2 = String(value).trim().match(/(\d{1,2}):(\d{1,2})[,.](\d{1,3})/);
+  if (m2) return (+m2[1]) * 60 + (+m2[2]) + (+m2[3]) / Math.pow(10, m2[3].length);
+  return NaN;
+}
+
+function parseSubtitleText(text) {
+  const blocks = String(text).replace(/\r/g, "").replace(/^WEBVTT[^\n]*\n/, "").trim().split(/\n\s*\n/);
+  const out = [];
+  for (const block of blocks) {
+    const lines = block.split("\n");
+    const row = lines.findIndex(function (l) { return l.indexOf("-->") >= 0; });
+    if (row < 0) continue;
+    const parts = lines[row].split("-->");
+    const start = toSeconds(parts[0]);
+    const end = toSeconds(parts[1]);
+    const body = lines.slice(row + 1).join(" ").trim();
+    /* A zero-length cue (end === start) is valid in the Python validator and
+       must stay in the list so it remains visible and clickable. Only a cue
+       whose end is EARLIER than its start is rejected. Natural-playback
+       highlighting keeps its existing half-open interval rule. */
+    if (isFinite(start) && isFinite(end) && end >= start && body) {
+      out.push({ start: start, end: end, text: body });
+    }
+  }
+  return out;
+}
+
+function parseCueJSON(text) {
+  const data = JSON.parse(text);
+  const arr = Array.isArray(data) ? data : (data.cues || data.items || []);
+  return arr.map(function (c) {
+    return {
+      start: +c.start,
+      end: +(c.end || c.start + 2),
+      text: String(c.text || c.txt || "")
+    };
+  }).filter(function (c) { return isFinite(c.start) && isFinite(c.end) && c.end >= c.start && c.text; });
+}
+
+function normalizeCues(list) {
+  return list.slice().sort(function (a, b) { return a.start - b.start; });
+}
+
+/* ============================================================
+   SYNC LAYER — the bidirectional contract (pure logic).
+   ============================================================ */
+
+let cues = demoData.cues;
+let duration = demoDuration;
+let activeIndex = -1;
+
+function findCueIndex(t) {
+  let lo = 0, hi = cues.length - 1, candidate = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (cues[mid].start <= t) { candidate = mid; lo = mid + 1; }
+    else { hi = mid - 1; }
+  }
+  if (candidate >= 0 && t < cues[candidate].end) return candidate;
+  return -1;
+}
+
+/* ============================================================
+   VIEW LAYER — DOM rendering. A React component would replace this.
+   ============================================================ */
+
+const el = {
+  main: document.getElementById("main"),
+  videoCard: document.querySelector(".videoCard"),
+  infoWrap: document.getElementById("infoWrap"),
+  infoBtn: document.getElementById("infoBtn"),
+  splitter: document.getElementById("splitter"),
+  tabBar: document.getElementById("tabBar"),
+  video: document.getElementById("video"),
+  waveform: document.getElementById("waveform"),
+  wavePlot: document.getElementById("wavePlot"),
+  wavePeaks: document.getElementById("wavePeaks"),
+  wavePosition: document.getElementById("wavePosition"),
+  waveHint: document.getElementById("waveHint"),
+  videoWrap: document.querySelector(".videoWrap"),
+  placeholder: document.getElementById("placeholder"),
+  playFlash: document.getElementById("playFlash"),
+  demoSelect: document.getElementById("demoSelect"),
+  playBtn: document.getElementById("playBtn"),
+  controls: document.querySelector(".controls"),
+  seek: document.getElementById("seek"),
+  curTime: document.getElementById("curTime"),
+  durTime: document.getElementById("durTime"),
+  rate: document.getElementById("rate"),
+  fullBtn: document.getElementById("fullBtn"),
+  search: document.getElementById("search"),
+  searchCount: document.getElementById("searchCount"),
+  prevMatch: document.getElementById("prevMatch"),
+  nextMatch: document.getElementById("nextMatch"),
+  cueList: document.getElementById("cueList"),
+  readingPanel: document.querySelector('.panel[data-panel="reading"]'),
+  readingFrame: document.getElementById("readingFrame"),
+  readingEmpty: document.getElementById("readingEmpty"),
+  readingOpen: document.getElementById("readingOpen"),
+  readingFullBtn: document.getElementById("readingFullBtn"),
+  infoVideo: document.getElementById("infoVideo"),
+  infoWorkspacePath: document.getElementById("infoWorkspacePath"),
+  infoManagedPath: document.getElementById("infoManagedPath"),
+  infoSubtitlePath: document.getElementById("infoSubtitlePath")
+};
+
+let cueEls = [];
+
+/* ---- Source registry: rendering and switching ---- */
+function stem(name) {
+  return String(name).replace(/\.[^.]+$/, "");
+}
+
+function currentSource() {
+  for (const s of sources) if (s.id === currentSourceId) return s;
+  return sources[0];
+}
+
+function renderSourceOptions() {
+  const frag = document.createDocumentFragment();
+  sources.forEach(function (s) {
+    const opt = document.createElement("option");
+    opt.value = s.id;
+    opt.textContent = s.label;
+    opt.title = s.label;
+    frag.appendChild(opt);
+  });
+  el.demoSelect.replaceChildren(frag);
+  el.demoSelect.value = currentSourceId;
+}
+
+function switchSource(id) {
+  const src = sources.find(function (s) { return s.id === id; });
+  if (!src) return;
+
+  /* Snapshot BOTH the playback state and the exact position of the outgoing
+     source, then restore the incoming source's own saved position. */
+  const wasPlaying = isPlaying();
+  rememberTime(currentTime());
+  const restoreTime = Math.max(0, src.lastTime || 0);
+  const token = ++switchToken;
+  pendingRestore = restoreTime;
+
+  currentSourceId = id;
+  renderWaveform(src);
+  /* A local video with no matching subtitle must show an EMPTY list, never
+     fall back to the demo cues. */
+  cues = src.cues && src.cues.length ? src.cues : [];
+  duration = src.duration || (cues.length ? cues[cues.length - 1].end : 0);
+  el.search.value = "";
+  renderCues();
+  el.infoVideo.textContent = src.originalFilename || "未显示";
+  el.infoWorkspacePath.textContent = src.workspacePath || "未关联工作台";
+  el.infoManagedPath.textContent = src.managedPath || (src.videoUrl ? src.videoName : "未加载音视频");
+  el.infoSubtitlePath.textContent = src.subtitlePath || src.cueLabel || "未加载字幕";
+  el.seek.max = String(duration);
+  el.durTime.textContent = clock(duration);
+  renderSourceOptions();
+  updateReading(src);
+  /* Position the highlight immediately, before the video metadata resolves. */
+  syncFromTime(Math.min(restoreTime, duration), true);
+  updateProgress(Math.min(restoreTime, duration));
+
+  el.video.pause();
+  el.video.src = src.videoUrl;
+  el.placeholder.style.display = "none";
+  el.video.playbackRate = rate;
+  el.video.addEventListener("loadedmetadata", function () {
+    if (token !== switchToken) return;
+    if (el.video.duration && isFinite(el.video.duration)) {
+      src.duration = el.video.duration;
+      duration = src.duration;
+      el.seek.max = String(duration);
+      el.durTime.textContent = clock(duration);
+    }
+    /* Seek only after metadata: currentTime is not reliable before it. */
+    setTime(restoreTime, true);
+    pendingRestore = null;
+    rememberTime(currentTime());
+    if (wasPlaying) el.video.play().catch(function () {});
+    updatePlayButton();
+  }, { once: true });
+}
+
+/* ---- Reading pane ---------------------------------------------------
+   Each source may carry the RELATIVE filename of its 阅读版.html (produced by
+   stage ② and stored in manifest.json). Under file:// the iframe has its own
+   origin, so the parent cannot read or drive its DOM — it can only swap src.
+   Switching the dropdown therefore swaps video + subtitles + reading page as
+   one unit. */
+function demoReadingHtml() {
+  const node = document.getElementById("demo-reading-data");
+  if (!node) return "";
+  try { return JSON.parse(node.textContent || '""'); } catch (err) { return ""; }
+}
+
+const narrowReading = window.matchMedia("(max-width: 940px)");
+let readingLayoutToken = 0;
+
+function usesPageReadingScroll() {
+  return narrowReading.matches && el.readingPanel.classList.contains("active")
+    && document.fullscreenElement !== el.readingPanel && el.readingFrame.style.display !== "none";
+}
+
+function syncReadingLayout() {
+  const flow = usesPageReadingScroll();
+  if (!flow) el.readingFrame.style.removeProperty("--reading-content-height");
+  el.readingFrame.contentWindow?.postMessage({
+    type: "pmw-reading-layout", flow, token: ++readingLayoutToken
+  }, "*");
+}
+
+el.readingFrame.addEventListener("load", syncReadingLayout);
+narrowReading.addEventListener("change", syncReadingLayout);
+window.addEventListener("message", function (event) {
+  const message = event.data;
+  if (event.source !== el.readingFrame.contentWindow || message?.token !== readingLayoutToken
+      || !usesPageReadingScroll()) return;
+  if (message.type === "pmw-reading-height" && Number.isFinite(message.height) && message.height > 0) {
+    el.readingFrame.style.setProperty("--reading-content-height", `${Math.ceil(message.height)}px`);
+  } else if (message.type === "pmw-reading-jump" && Number.isFinite(message.top)
+      && message.top >= 0 && message.top <= el.readingFrame.clientHeight) {
+    window.scrollTo({ top: window.scrollY + el.readingFrame.getBoundingClientRect().top + message.top });
+  }
+});
+
+function updateReading(src) {
+  const rel = src && src.reading ? String(src.reading) : "";
+  const isInline = rel.indexOf("srcdoc:") === 0;
+  const inline = rel === "srcdoc:demo" ? demoReadingHtml()
+               : isInline ? rel.slice(7) : "";
+  if (el.readingFrame.getAttribute("srcdoc") !== (inline || null)
+      || (!isInline && el.readingFrame.getAttribute("src") !== rel)) {
+    ++readingLayoutToken;
+    el.readingFrame.style.removeProperty("--reading-content-height");
+  }
+  if (!rel || (isInline && !inline)) {
+    el.readingFrame.removeAttribute("srcdoc");
+    el.readingFrame.style.display = "none";
+    el.readingFrame.setAttribute("src", "about:blank");
+    el.readingEmpty.style.display = "flex";
+    el.readingOpen.classList.add("disabled");
+    el.readingOpen.removeAttribute("href");
+    el.readingOpen.style.pointerEvents = "none";
+    el.readingFullBtn.disabled = true;
+    return;
+  }
+  el.readingEmpty.style.display = "none";
+  el.readingFrame.style.display = "block";
+  el.readingOpen.classList.remove("disabled");
+  el.readingOpen.style.pointerEvents = "";
+  el.readingFullBtn.disabled = false;
+
+  const prev = el.readingOpen.dataset.blobUrl;
+  if (prev) { URL.revokeObjectURL(prev); delete el.readingOpen.dataset.blobUrl; }
+
+  if (isInline) {
+    /* srcdoc keeps the demo reading page INSIDE the template: zero sidecar
+       copies, and the page still works when moved alone. It is same-origin. */
+    el.readingFrame.removeAttribute("src");
+    if (el.readingFrame.srcdoc !== inline) el.readingFrame.srcdoc = inline;
+    const url = URL.createObjectURL(new Blob([inline], { type: "text/html;charset=utf-8" }));
+    el.readingOpen.dataset.blobUrl = url;
+    el.readingOpen.setAttribute("href", url);
+  } else {
+    el.readingFrame.removeAttribute("srcdoc");
+    el.readingOpen.setAttribute("href", rel);
+    /* Avoid reloading the iframe when the same source is re-selected. */
+    if (el.readingFrame.getAttribute("src") !== rel) {
+      el.readingFrame.setAttribute("src", rel);
+    }
+  }
+}
+
+function syncReadingFull() {
+  const on = document.fullscreenElement === el.readingPanel;
+  el.readingFullBtn.classList.toggle("is-full", on);
+  el.readingFullBtn.title = on ? "退出全屏阅读" : "全屏阅读";
+  el.readingFullBtn.setAttribute("aria-label", on ? "退出全屏阅读" : "全屏阅读");
+  syncReadingLayout();
+}
+
+el.readingFullBtn.addEventListener("click", function () {
+  if (el.readingFullBtn.disabled) return;
+  if (document.fullscreenElement === el.readingPanel) {
+    document.exitFullscreen();
+    return;
+  }
+  const req = el.readingPanel.requestFullscreen();
+  if (req && typeof req.catch === "function") req.catch(function () {});
+});
+document.addEventListener("fullscreenchange", syncReadingFull);
+
+function renderWaveform(src) {
+  const peaks = src.audioPeaks;
+  const isAudio = Boolean(peaks) || /\.(wav|mp3|m4a|flac)$/i.test(src.videoName || "");
+  el.videoWrap.classList.toggle("audio-mode", isAudio);
+  el.waveform.hidden = !isAudio;
+  el.waveHint.textContent = peaks ? "点击波形定位，也可用下方时间轴拖动。"
+    : "可使用下方时间轴定位。";
+  el.wavePeaks.setAttribute("d", peaks ? peaks.map(function (sample, i) {
+    const x = ((i + 0.5) * 1000 / peaks.length).toFixed(2);
+    const amp = Math.sqrt(Math.max(0, Math.min(32768, sample)) / 32768) * 75;
+    return "M" + x + " " + (80 - amp).toFixed(2) + "V" + (80 + amp).toFixed(2);
+  }).join(" ") : "");
+}
+
+function clock(seconds) {
+  const s = Math.max(0, seconds);
+  const m = Math.floor(s / 60);
+  const rest = s - m * 60;
+  return String(m).padStart(2, "0") + ":" + rest.toFixed(1).padStart(4, "0");
+}
+
+function shortClock(seconds) {
+  const s = Math.max(0, seconds);
+  return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+}
+
+let searchQuery = "";
+let matches = [];
+let markEls = [];
+let txtEls = [];
+let matchSeqByCue = {};
+let currentMatch = -1;
+
+function cueViewport() {
+  const list = el.cueList;
+  const listTop = list.getBoundingClientRect().top + list.clientTop;
+  const listBottom = listTop + list.clientHeight;
+  const viewport = window.visualViewport;
+  const screenTop = viewport ? viewport.offsetTop : 0;
+  const screenBottom = screenTop + (viewport ? viewport.height : document.documentElement.clientHeight);
+  const top = Math.max(listTop, screenTop);
+  const bottom = Math.min(listBottom, screenBottom);
+  // A list below the fold still follows playback without scrolling the page.
+  return bottom > top ? { top, bottom } : { top: listTop, bottom: listBottom };
+}
+
+function scrollRowToCenter(row, instant) {
+  const list = el.cueList;
+  if (!row || !list.clientHeight) return;
+  const rowBox = row.getBoundingClientRect();
+  const view = cueViewport();
+  const top = list.scrollTop + (rowBox.top + rowBox.bottom - view.top - view.bottom) / 2;
+  list.scrollTo({ top: Math.max(0, top), behavior: instant ? "auto" : "smooth" });
+}
+
+/* Auto-follow is suspended while a search is active so navigation sticks. */
+function centerCue(index, instant) {
+  if (searchQuery || index < 0) return;
+  scrollRowToCenter(cueEls[index], instant);
+}
+
+let cueCenterFrame = 0;
+function queueCueCenter() {
+  if (cueCenterFrame) return;
+  cueCenterFrame = requestAnimationFrame(function () {
+    cueCenterFrame = 0;
+    centerCue(activeIndex, true);
+  });
+}
+window.addEventListener("resize", queueCueCenter);
+window.addEventListener("scroll", queueCueCenter, { passive: true });
+window.visualViewport?.addEventListener("resize", queueCueCenter);
+window.visualViewport?.addEventListener("scroll", queueCueCenter, { passive: true });
+if (typeof ResizeObserver === "function") new ResizeObserver(queueCueCenter).observe(el.cueList);
+
+/* Exact substring matching: only the matched TEXT FRAGMENT is marked.
+   No cue is ever hidden - the whole list stays visible. */
+function renderCueText(i, q) {
+  const txt = txtEls[i];
+  if (!txt) return;
+  const text = cues[i].text;
+  txt.replaceChildren();
+  if (!q) { txt.textContent = text; return; }
+  const lower = text.toLowerCase();
+  const seq = matchSeqByCue[i] || [];
+  let pos = 0, n = 0;
+  while (true) {
+    const idx = lower.indexOf(q, pos);
+    if (idx < 0) break;
+    if (idx > pos) txt.appendChild(document.createTextNode(text.slice(pos, idx)));
+    const mark = document.createElement("mark");
+    mark.className = "hit";
+    mark.textContent = text.slice(idx, idx + q.length);
+    mark.dataset.match = String(seq[n++]);
+    txt.appendChild(mark);
+    markEls.push(mark);
+    pos = idx + q.length;
+  }
+  if (pos < text.length) txt.appendChild(document.createTextNode(text.slice(pos)));
+}
+
+function renderCues() {
+  const frag = document.createDocumentFragment();
+  cueEls = [];
+  txtEls = [];
+  markEls = [];
+  cues.forEach(function (cue, i) {
+    const row = document.createElement("div");
+    row.className = "cue";
+    row.dataset.index = String(i);
+
+    const ts = document.createElement("div");
+    ts.className = "ts";
+    ts.textContent = shortClock(cue.start);
+
+    const txt = document.createElement("div");
+    txt.className = "txt";
+
+    row.appendChild(ts);
+    row.appendChild(txt);
+    row.addEventListener("click", function () { seekToCue(i); });
+    frag.appendChild(row);
+    cueEls.push(row);
+    txtEls.push(txt);
+  });
+  if (!cues.length) {
+    const empty = document.createElement("div");
+    empty.className = "cueEmpty";
+    empty.id = "cueEmptyState";
+    const icon = document.createElement("div");
+    icon.className = "emptyIcon";
+    icon.textContent = "≡";
+    const msg = document.createElement("p");
+    msg.textContent = currentSource().alignmentPending ? "字幕待生成，可请 Agent 补做对齐。"
+      : currentSource().noSpeech ? "未检测到语音。" : "暂无字幕，可请 Agent 更新此素材。";
+    empty.append(icon, msg);
+    frag.appendChild(empty);
+    el.cueList.classList.add("isEmpty");
+  } else {
+    el.cueList.classList.remove("isEmpty");
+  }
+  el.cueList.replaceChildren(frag);
+  el.seek.max = String(duration);
+  el.durTime.textContent = clock(duration);
+  activeIndex = -1;
+  el.cueList.scrollTop = 0;
+  applySearch();
+}
+
+function setActive(idx, instant) {
+  if (idx === activeIndex) return;
+  if (activeIndex >= 0 && cueEls[activeIndex]) {
+    cueEls[activeIndex].classList.remove("active");
+  }
+  activeIndex = idx;
+  if (idx >= 0 && cueEls[idx]) {
+    cueEls[idx].classList.add("active");
+    if (!searchQuery) scrollRowToCenter(cueEls[idx], !!instant);
+  }
+}
+
+function applySearch() {
+  searchQuery = el.search.value.trim();
+  const q = searchQuery.toLowerCase();
+  matches = [];
+  markEls = [];
+  matchSeqByCue = {};
+  if (q) {
+    cues.forEach(function (cue, ci) {
+      const lower = cue.text.toLowerCase();
+      let pos = 0;
+      while (true) {
+        const idx = lower.indexOf(q, pos);
+        if (idx < 0) break;
+        if (!matchSeqByCue[ci]) matchSeqByCue[ci] = [];
+        matchSeqByCue[ci].push(matches.length);
+        matches.push({ cueIndex: ci, charIndex: idx });
+        pos = idx + q.length;
+      }
+    });
+  }
+  cues.forEach(function (_, i) { renderCueText(i, q); });
+  currentMatch = matches.length ? 0 : -1;
+  updateSearchUI();
+  if (currentMatch >= 0) highlightCurrent(true);
+  if (!q && activeIndex >= 0) scrollRowToCenter(cueEls[activeIndex], true);
+}
+
+function updateSearchUI() {
+  const total = matches.length;
+  el.searchCount.textContent = searchQuery
+    ? (total ? (currentMatch + 1) + "/" + total : "无匹配")
+    : `共 ${cues.length} 条`;
+  const disabled = total === 0;
+  el.prevMatch.disabled = disabled;
+  el.nextMatch.disabled = disabled;
+}
+
+function highlightCurrent(scroll) {
+  markEls.forEach(function (mark) { mark.classList.remove("current"); });
+  if (currentMatch < 0) return;
+  const mark = markEls[currentMatch];
+  if (!mark) return;
+  mark.classList.add("current");
+  if (scroll) scrollRowToCenter(mark.closest(".cue"), true);
+}
+
+function navigateMatch(delta) {
+  if (!matches.length) return;
+  currentMatch = (currentMatch + delta + matches.length) % matches.length;
+  updateSearchUI();
+  highlightCurrent(true);
+}
+
+let lastGuardTs = 0;
+function ensureActiveVisible(ts) {
+  if (searchQuery || !isPlaying() || activeIndex < 0 || !el.cueList.clientHeight || ts - lastGuardTs < 400) return;
+  lastGuardTs = ts;
+  const row = cueEls[activeIndex];
+  if (!row) return;
+  const r = row.getBoundingClientRect();
+  const view = cueViewport();
+  const extra = view.bottom - view.top - r.height;
+  const margin = Math.min(10, extra / 2);
+  if (r.top < view.top + margin || r.bottom > view.bottom - margin) scrollRowToCenter(row, true);
+}
+
+/* ---- Tabs ------------------------------------------------------------
+   Wide screens: media panel is always visible on the left; the right column
+   shows exactly ONE of 字幕列表 / 阅读页面. Narrow screens: all three panels
+   merge into the single tabBar. rightPanel remembers the right-column choice
+   so visiting 音视频信息 on a narrow screen does not blank the right side
+   when the window is widened again. */
+let rightPanel = "cues";
+function setActiveTab(name) {
+  /* While the reading panel is fullscreen, never switch away: hiding the
+     fullscreen element would blank the screen. Only 阅读页面 stays reachable. */
+  if (document.fullscreenElement === el.readingPanel && name !== "reading") return;
+  if (name === "cues" || name === "reading") rightPanel = name;
+  const right = (name === "media") ? rightPanel : name;
+  el.tabBar.querySelectorAll(".tabBtn").forEach(function (btn) {
+    btn.classList.toggle("active", btn.dataset.target === name);
+  });
+  document.querySelectorAll(".switchBtn").forEach(function (btn) {
+    btn.classList.toggle("active", btn.dataset.target === right);
+  });
+  document.querySelectorAll(".panel").forEach(function (panel) {
+    const p = panel.dataset.panel;
+    panel.classList.toggle("active", p === name);
+    panel.classList.toggle("right-active", p === right);
+  });
+  syncReadingLayout();
+  if (right === "cues") queueCueCenter();
+}
+
+el.tabBar.addEventListener("click", function (event) {
+  const btn = event.target.closest(".tabBtn");
+  if (btn) setActiveTab(btn.dataset.target);
+});
+/* Both right-column switchers share one handler (event delegation). */
+document.querySelectorAll(".rightSwitch").forEach(function (bar) {
+  bar.addEventListener("click", function (event) {
+    const btn = event.target.closest(".switchBtn");
+    if (btn) setActiveTab(btn.dataset.target);
+  });
+});
+
+/* Info tooltip: hover reveals it, click pins it (touch friendly). */
+el.infoBtn.addEventListener("click", function (event) {
+  event.stopPropagation();
+  const open = el.infoWrap.classList.toggle("open");
+  el.infoBtn.classList.toggle("open", open);
+  el.infoBtn.setAttribute("aria-expanded", String(open));
+});
+document.addEventListener("click", function (event) {
+  if (el.infoWrap.contains(event.target)) return;
+  el.infoWrap.classList.remove("open");
+  el.infoBtn.classList.remove("open");
+  el.infoBtn.setAttribute("aria-expanded", "false");
+});
+
+/* ---- Draggable splitter, default ratio 62 : 38 ---- */
+(function () {
+  const DEFAULT_LEFT = 62;
+  let dragging = false;
+
+  function applyRatio(leftPercent) {
+    el.main.style.setProperty("--left-size", leftPercent.toFixed(2) + "fr");
+    el.main.style.setProperty("--right-size", (100 - leftPercent).toFixed(2) + "fr");
+  }
+
+  el.splitter.addEventListener("pointerdown", function (event) {
+    dragging = true;
+    el.splitter.classList.add("dragging");
+    document.body.classList.add("resizing");
+    el.splitter.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+
+  el.splitter.addEventListener("pointermove", function (event) {
+    if (!dragging) return;
+    const rect = el.main.getBoundingClientRect();
+    const usable = rect.width - 14;
+    let ratio = (event.clientX - rect.left) / usable;
+    ratio = Math.max(0.32, Math.min(0.80, ratio));
+    applyRatio(ratio * 100);
+  });
+
+  function stop(event) {
+    if (!dragging) return;
+    dragging = false;
+    el.splitter.classList.remove("dragging");
+    document.body.classList.remove("resizing");
+    try { el.splitter.releasePointerCapture(event.pointerId); } catch (_) {}
+  }
+  el.splitter.addEventListener("pointerup", stop);
+  el.splitter.addEventListener("pointercancel", stop);
+
+  el.splitter.addEventListener("dblclick", function () {
+    el.main.style.removeProperty("--left-size");
+    el.main.style.removeProperty("--right-size");
+  });
+  window.__applyRatio = applyRatio;
+  window.__defaultLeft = DEFAULT_LEFT;
+})();
+
+/* ============================================================
+   CONTROLLER LAYER — media element wiring.
+   ============================================================ */
+
+let rate = 1;
+let suppressSeekUpdate = false;
+
+/* Controls are an overlay: hidden by default, revealed on pointer enter/move,
+   hidden again on leave. While playing they also auto-hide after an idle
+   period (works the same in fullscreen). Paused keeps them visible. */
+let controlsHideTimer = null;
+const CONTROLS_IDLE_MS = 2500;
+
+function showControls() {
+  el.controls.classList.add("visible");
+}
+
+function hideControls() {
+  el.controls.classList.remove("visible");
+  if (controlsHideTimer) { clearTimeout(controlsHideTimer); controlsHideTimer = null; }
+}
+
+function scheduleControlsHide() {
+  if (controlsHideTimer) { clearTimeout(controlsHideTimer); controlsHideTimer = null; }
+  const fullscreen = document.fullscreenElement === el.videoCard;
+  // In fullscreen, hide after idle even when paused - a permanently visible
+  // control bar over the picture hurts the viewing experience.
+  if ((!isPlaying() && !fullscreen) || suppressSeekUpdate) return;
+  controlsHideTimer = setTimeout(function () {
+    el.controls.classList.remove("visible");
+    controlsHideTimer = null;
+  }, CONTROLS_IDLE_MS);
+}
+
+(function () {
+  const card = el.videoCard;
+  card.addEventListener("pointerenter", function () { showControls(); scheduleControlsHide(); });
+  card.addEventListener("pointermove", function () { showControls(); scheduleControlsHide(); });
+  card.addEventListener("pointerleave", function () {
+    if (suppressSeekUpdate) return;
+    hideControls();
+  });
+  // Any interaction with the controls counts as activity and resets the timer.
+  el.controls.addEventListener("pointerdown", function () {
+    showControls();
+    scheduleControlsHide();
+  });
+})();
+
+function currentTime() {
+  return el.video.currentTime;
+}
+
+function isPlaying() {
+  return !el.video.paused;
+}
+
+function syncFromTime(t, instant) {
+  setActive(findCueIndex(t), instant);
+}
+
+function updateProgress(t) {
+  if (!suppressSeekUpdate) el.seek.value = String(t);
+  el.curTime.textContent = clock(t);
+  if (!el.waveform.hidden) {
+    const x = String(duration > 0 ? 1000 * Math.min(1, Math.max(0, t / duration)) : 0);
+    el.wavePosition.setAttribute("x1", x);
+    el.wavePosition.setAttribute("x2", x);
+  }
+}
+
+function setTime(t, instant) {
+  const clamped = Math.max(0, Math.min(t, duration));
+  el.video.currentTime = clamped;
+  syncFromTime(clamped, !!instant);
+  updateProgress(clamped);
+  rememberTime(clamped);
+}
+
+function seekToCue(index) {
+  const cue = cues[index];
+  if (!cue) return;
+  setTime(cue.start + 0.02, true);
+  /* Playback state is preserved: paused stays paused, playing stays playing. */
+}
+
+function togglePlay() {
+  if (el.video.paused) el.video.play().catch(function () {});
+  else el.video.pause();
+  updatePlayButton();
+  scheduleControlsHide();
+}
+
+function updatePlayButton() {
+  el.playBtn.textContent = isPlaying() ? "❚❚" : "▶";
+}
+
+/* Click anywhere on the picture toggles playback. A large play/pause glyph
+   fades in at the center for ~0.62 s, then disappears on its own so it never
+   obscures the video. Never shown on ordinary play/pause from the controls. */
+let flashTimer = null;
+function flashPlayState(playing) {
+  const flash = el.playFlash;
+  flash.classList.toggle("is-play", playing);
+  flash.classList.toggle("is-pause", !playing);
+  flash.classList.remove("show");
+  void flash.offsetWidth;                 // restart the CSS animation
+  flash.classList.add("show");
+  if (flashTimer) { clearTimeout(flashTimer); flashTimer = null; }
+  flashTimer = setTimeout(function () {
+    flash.classList.remove("show");
+    flashTimer = null;
+  }, 680);
+}
+
+el.wavePlot.addEventListener("click", function (event) {
+  event.stopPropagation();
+  const rect = el.wavePlot.getBoundingClientRect();
+  if (rect.width > 0 && duration > 0 && pendingRestore === null) {
+    setTime(duration * (event.clientX - rect.left) / rect.width, true);
+  }
+});
+
+el.videoWrap.addEventListener("click", function () {
+  const next = !isPlaying();
+  togglePlay();
+  flashPlayState(next);
+});
+
+function frame(ts) {
+  const t = currentTime();
+  /* During a pending restore the new video reports currentTime=0 until its
+     metadata arrives. Keep showing the saved position instead of flickering
+     back to zero, and do not overwrite the source's remembered time. */
+  if (pendingRestore === null) {
+    rememberTime(t);
+    syncFromTime(t, false);
+    updateProgress(t);
+  }
+  ensureActiveVisible(ts);
+  requestAnimationFrame(frame);
+}
+
+el.playBtn.addEventListener("click", togglePlay);
+el.video.addEventListener("error", function () {
+  pendingRestore = null;
+  el.placeholder.style.display = "";
+  el.placeholder.querySelector("strong").textContent = "媒体加载失败";
+});
+el.video.addEventListener("play", updatePlayButton);
+el.video.addEventListener("pause", updatePlayButton);
+el.video.addEventListener("timeupdate", function () {
+  syncFromTime(el.video.currentTime, false);
+});
+el.video.addEventListener("seeked", function () {
+  syncFromTime(el.video.currentTime, true);
+});
+
+el.seek.addEventListener("pointerdown", function () { suppressSeekUpdate = true; });
+el.seek.addEventListener("input", function () { setTime(parseFloat(el.seek.value), true); });
+el.seek.addEventListener("change", function () { suppressSeekUpdate = false; });
+el.seek.addEventListener("pointerup", function () { suppressSeekUpdate = false; });
+
+el.rate.addEventListener("change", function () {
+  rate = parseFloat(el.rate.value);
+  el.video.playbackRate = rate;
+});
+
+/* Fullscreen the video card (keeps the controls visible) and swap the icon. */
+(function () {
+  const card = document.querySelector(".videoCard");
+
+  function safe(promise) {
+    if (promise && typeof promise.catch === "function") {
+      promise.catch(function () {});
+    }
+  }
+
+  function sync() {
+    const on = document.fullscreenElement === card;
+    el.fullBtn.classList.toggle("is-full", on);
+    el.fullBtn.title = on ? "退出全屏" : "全屏";
+    el.fullBtn.setAttribute("aria-label", on ? "退出全屏" : "全屏");
+    if (on) {
+      showControls();
+      scheduleControlsHide();
+    }
+  }
+
+  el.fullBtn.addEventListener("click", function () {
+    if (document.fullscreenElement === card) safe(document.exitFullscreen());
+    else safe(card.requestFullscreen());
+  });
+  document.addEventListener("fullscreenchange", sync);
+  sync();
+})();
+
+el.search.addEventListener("input", applySearch);
+el.prevMatch.addEventListener("click", function () { navigateMatch(-1); });
+el.nextMatch.addEventListener("click", function () { navigateMatch(1); });
+
+el.demoSelect.addEventListener("change", function () {
+  switchSource(el.demoSelect.value);
+});
+
+document.addEventListener("keydown", function (event) {
+  const target = event.target;
+  const tag = target ? target.tagName : "";
+  if (event.key === "Enter" && matches.length && tag !== "SELECT" && tag !== "TEXTAREA") {
+    event.preventDefault();
+    navigateMatch(event.shiftKey ? -1 : 1);
+    return;
+  }
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (event.code === "Space") {
+    event.preventDefault(); togglePlay();
+  } else if (event.key === "ArrowLeft") {
+    event.preventDefault(); setTime(currentTime() - 5, true);
+  } else if (event.key === "ArrowRight") {
+    event.preventDefault(); setTime(currentTime() + 5, true);
+  } else if (event.key === "ArrowUp") {
+    event.preventDefault();
+    const prev = activeIndex > 0 ? activeIndex - 1 : 0;
+    if (cues[prev]) seekToCue(prev);
+  } else if (event.key === "ArrowDown") {
+    event.preventDefault();
+    const next = activeIndex < 0 ? 0 : Math.min(activeIndex + 1, cues.length - 1);
+    if (cues[next]) seekToCue(next);
+  }
+});
+
+setActiveTab("cues");
+switchSource(sources[0].id);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

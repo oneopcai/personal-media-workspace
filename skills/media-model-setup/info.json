@@ -1,0 +1,12 @@
+{
+  "name": "media-model-setup",
+  "display_name": "本地模型准备",
+  "product": "个人音视频工作台",
+  "version": "1.2.0",
+  "description": "Read-only model validation and on-demand offline runtime preparation on Windows, macOS, and Linux.",
+  "depends_on_skills": [],
+  "scripts": [
+    "setup_models.py",
+    "model_layout.py"
+  ]
+}

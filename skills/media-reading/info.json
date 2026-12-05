@@ -1,0 +1,31 @@
+{
+  "name": "media-reading",
+  "expert": "个人音视频工作台专家",
+  "product": "个人音视频工作台",
+  "product_en": "Personal Media Workspace",
+  "tagline": "音视频本机转写 · 智能精读 · 同步回放",
+  "data_root": "个人音视频工作台/",
+  "env_home": "MEDIA_WORKSPACE_HOME",
+  "network": "Offline rendering from the transcript and an outline supplied by the active Agent",
+  "display_name": "音视频精读",
+  "stage": 2,
+  "version": "1.1.7",
+  "description": "Offline transcript-to-HTML formatter using a fixed template frame, with dual reading modes",
+  "depends_on_skills": [
+    "media-transcribe"
+  ],
+  "python_packages": [],
+  "external_tools": [],
+  "scripts": [
+    "render.py",
+    "quick_outline.py",
+    "make_demo_reading.py"
+  ],
+  "assets": [
+    "reading-template.html",
+    "demo-outline.json",
+    "demo-transcript.txt",
+    "demo-chunks.json",
+    "demo-reading.html"
+  ]
+}

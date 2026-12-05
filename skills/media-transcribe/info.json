@@ -1,0 +1,31 @@
+{
+  "name": "media-transcribe",
+  "expert": "个人音视频工作台专家",
+  "product": "个人音视频工作台",
+  "product_en": "Personal Media Workspace",
+  "tagline": "音视频本机转写 · 智能精读 · 同步回放",
+  "data_root": "个人音视频工作台/",
+  "env_home": "MEDIA_WORKSPACE_HOME",
+  "network": "Offline inference; missing dependencies and public model weights are prepared by media-model-setup",
+  "display_name": "音视频转写",
+  "stage": 1,
+  "version": "1.5.16",
+  "description": "Offline local transcription with cross-platform resource checks, CPU alignment with explicit precision selection, and verified per-item completion receipts",
+  "depends_on_skills": ["media-model-setup"],
+  "python_packages": [
+    "openvino",
+    "qwen-asr",
+    "torch",
+    "soundfile"
+  ],
+  "external_tools": [
+    "ffmpeg"
+  ],
+  "scripts": [
+    "genai_align.py",
+    "transcribe.py",
+    "ov_asr_engine.py",
+    "srt_utils.py",
+    "resources.py"
+  ]
+}

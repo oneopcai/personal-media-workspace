@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.env
+.env.*
+
+# 本机运行数据
+个人音视频工作台/
+*.plan.json
+*.report.json
+.demo-test/
+.demo-workspace/
+
+# 演示播放页生成物
+/demo-player.html
+/demo/
+
+# 旧版打包产物
+*.skill
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db

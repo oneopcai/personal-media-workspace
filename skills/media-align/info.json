@@ -1,0 +1,29 @@
+{
+  "name": "media-align",
+  "expert": "个人音视频工作台专家",
+  "product": "个人音视频工作台",
+  "product_en": "Personal Media Workspace",
+  "tagline": "音视频本机转写 · 智能精读 · 同步回放",
+  "data_root": "个人音视频工作台/",
+  "env_home": "MEDIA_WORKSPACE_HOME",
+  "network": "Offline player generation from existing local artifacts",
+  "display_name": "字幕与播放对齐",
+  "stage": 3,
+  "version": "1.3.2",
+  "description": "Self-contained offline playback page with strict shared cue validation, manifest snapshot stamping and verifiable external subtitle sidecar declarations",
+  "depends_on_skills": [
+    "media-workspace"
+  ],
+  "python_packages": [],
+  "external_tools": [],
+  "scripts": [
+    "make_player.py",
+    "manifest.py"
+  ],
+  "assets": [
+    "player.html",
+    "demo/默认演示.mp3",
+    "demo/默认演示.mp4",
+    "demo/默认演示.srt"
+  ]
+}
