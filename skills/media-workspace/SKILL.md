@@ -1,11 +1,19 @@
 ---
 name: media-workspace
-description: 个人音视频工作台的配置、清单、素材发现与编排中枢。维护唯一产品根目录、config.json 默认规则与 manifest.json 唯一事实源，按清单 current 定位配套产物，调度 media-transcribe / media-reading / media-align 三个环节 skill 并生成唯一播放页；子进程失败会明确报错而非静默成功。属于「个人音视频工作台专家」的横切工作台环节。当用户要求新增素材、统一目录、自动加载字幕与阅读版、重建播放页、查看工作台状态、排查转写失败时使用。触发词：工作台、工作目录、素材清单、自动发现、添加视频、重建播放页、统一口径、转写失败。
+description: 个人音视频工作台的总入口和编排中枢。维护唯一产品根目录、config.json 默认规则与 manifest.json 唯一事实源，按清单 current 定位配套产物，调度 media-transcribe / media-reading / media-align 三个环节 skill 并生成唯一播放页；子进程失败会明确报错而非静默成功。完整的转写→精读→播放页流程从这里开始；模型准备按需交给 media-model-setup。当用户要求新增素材、统一目录、自动加载字幕与阅读版、重建播放页、查看工作台状态、排查转写失败时使用。触发词：工作台、工作目录、素材清单、自动发现、添加视频、重建播放页、统一口径、转写失败。
 ---
 
 # 音视频工作台（media-workspace）
 
-「个人音视频工作台 · 音视频本机转写 · 智能精读 · 同步回放」的**横切环节 ④**。另外三个 skill 都只读写它管理的产品根目录，彼此不互相猜路径。
+> **从这里开始。** 这是个人音视频工作台的总入口。完整任务先读本 Skill；模型检查与准备交给同级 `media-model-setup`，转写、精读和对齐由本 Skill 自动调度。只有只做单个环节时，才直接读对应的单环节 Skill。
+
+「个人音视频工作台 · 音视频本机转写 · 智能精读 · 同步回放」的**横切环节 ④**，也是完整流程的总入口。另外三个 skill 都只读写它管理的产品根目录，彼此不互相猜路径。
+
+## 入口与阅读顺序
+
+1. **本 Skill（总入口）**：完整的「转写 → 精读 → 播放页」流程从这里开始，用 `pipeline.py add/batch` 调度下游。
+2. **`media-model-setup`（按需）**：需要模型时，先按它的 `check`/`prepare` 检查并准备依赖与权重；本 Skill 的 `doctor`/`batch --dry-run` 会提示缺项。
+3. **`media-transcribe` / `media-reading` / `media-align`**：通常由本 Skill 调用；只有用户明确只做单个环节时，才单独读对应 Skill。
 
 日常处理由 `media-transcribe`（① 转写）、`media-reading`（② 精读）、`media-align`（③ 对齐）和 `media-workspace`（④ 工作台）完成。第五个 Skill `media-model-setup` 检查本地模型并补齐缺项。运行有模型任务前先用它检查，只有缺项才执行准备。
 

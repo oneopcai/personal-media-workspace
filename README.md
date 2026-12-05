@@ -23,9 +23,17 @@
 
 这个仓库同时是一组 Agent Skills。五个 Skill 必须放在同一个公共父目录下（仓库里的 `skills/` 已经满足），因为编排层按同级目录查找转写、精读、对齐和模型准备脚本。
 
-- **Agent 入口**：`skills/media-workspace/SKILL.md`。它按 [`docs/skill-contracts.md`](docs/skill-contracts.md) 调度其余四个 Skill。
-- **安装到 Agent**：如果使用支持 skills 目录的 Agent，把 `skills/media-*` 五个目录**一起**复制到该 Agent 的 skills 目录，不要只复制其中一个。
-- **直接命令行使用**：留在仓库目录，按下面的快速开始执行即可；这也是本仓库验证过的方式。
+- **总入口：`skills/media-workspace/SKILL.md`。** 完整的「转写 → 精读 → 播放页」任务都从这里开始；它负责调度其余四个 Skill。
+- **模型准备：** 入口会指向 `skills/media-model-setup/SKILL.md`。由它检查 Python 依赖和模型权重，缺什么就执行什么准备命令；用户 Agent 自行安装。
+- **单环节入口：** 只做转写读 `media-transcribe/SKILL.md`；只做精读读 `media-reading/SKILL.md`；只做播放页读 `media-align/SKILL.md`。完整流程不要从单环节开始。
+- **安装到 Agent：** 把 `skills/media-*` 五个目录**一起**复制到该 Agent 的 skills 目录，不要只复制其中一个。
+- **直接命令行使用：** 留在仓库目录，按下面的快速开始执行即可；这也是本仓库验证过的方式。
+
+推荐阅读顺序：
+
+1. `skills/media-workspace/SKILL.md`（总入口）
+2. `skills/media-model-setup/SKILL.md`（按需准备模型）
+3. `docs/skill-contracts.md`（需要核对编排细节时）
 
 ## 快速开始
 
