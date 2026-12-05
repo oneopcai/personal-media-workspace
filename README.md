@@ -151,7 +151,7 @@ personal-media-workspace/
 
 ## 和 oneopcai-douyin 的关系
 
-抖音下载、对标账号和账号数据管理走 [oneopcai-douyin](https://github.com/oneopcai/oneopcai-douyin)。本仓库负责下载之后的**本机转写、精读和同步回放**；两者可以单独使用，也可以串成一条从采集到阅读的工作流。
+抖音下载、对标账号和账号数据管理走 [oneopcai-douyin](https://github.com/oneopcai/oneopcai-douyin)（[Gitee 镜像](https://gitee.com/oneopcai/oneopcai-douyin)）。本仓库负责下载之后的**本机转写、精读和同步回放**；两者可以单独使用，也可以串成一条从采集到阅读的工作流。
 
 ## 文档与测试
 
