@@ -6,6 +6,23 @@
 
 > 平台状态：Windows 已实机验证；macOS / Linux / CUDA 路径待实机验证。详见[平台与已知限制](#平台与已知限制)。
 
+## 总入口：从哪个 Skill 开始
+
+**Agent 总入口是 [`skills/media-workspace/SKILL.md`](skills/media-workspace/SKILL.md)。** 完整的「转写 → 精读 → 播放页」任务都从这里开始；模型准备按需交给 `media-model-setup`，转写、精读、对齐由总入口自动调度。
+
+| 你要做什么 | 从哪个 Skill 开始 |
+| --- | --- |
+| 完整处理一个视频（转写 → 精读 → 播放页） | `skills/media-workspace/SKILL.md` |
+| 只转写 / 只要逐字稿 | `skills/media-transcribe/SKILL.md` |
+| 只整理精读页 | `skills/media-reading/SKILL.md` |
+| 只生成或重建播放页 | `skills/media-align/SKILL.md` |
+| 检查或准备模型环境 | `skills/media-model-setup/SKILL.md` |
+
+- **安装到 Agent**：五个 Skill 必须放在同一个公共父目录（本仓库的 `skills/` 已经满足）。安装时把 `skills/media-*` 五个目录一起复制，不要只装其中一个。
+- **直接命令行使用**：留在仓库目录，按下面的「快速开始」执行；这也是本仓库验证过的方式。
+
+推荐阅读顺序：`media-workspace` → `media-model-setup`（按需）→ `docs/skill-contracts.md`（需要核对编排细节时）。
+
 ## 它能做什么
 
 - **「帮我把这个视频转成文字」** → 逐字稿，以及 SRT / VTT 字幕和字级时间戳。
@@ -18,22 +35,6 @@
 - **音视频文件不上传**：转写、字幕对齐和播放页生成都在本机完成。
 - **首次准备模型需要联网**：默认从 ModelScope 下载公开模型权重（Qwen3-ASR / Qwen3-ForcedAligner），之后可离线运行。
 - **精读大纲由 Agent 生成**：是否联网取决于你使用的 Agent 配置；本仓库不内置、也不调用任何 LLM 接口。
-
-## 作为 Agent Skill 使用
-
-这个仓库同时是一组 Agent Skills。五个 Skill 必须放在同一个公共父目录下（仓库里的 `skills/` 已经满足），因为编排层按同级目录查找转写、精读、对齐和模型准备脚本。
-
-- **总入口：`skills/media-workspace/SKILL.md`。** 完整的「转写 → 精读 → 播放页」任务都从这里开始；它负责调度其余四个 Skill。
-- **模型准备：** 入口会指向 `skills/media-model-setup/SKILL.md`。由它检查 Python 依赖和模型权重，缺什么就执行什么准备命令；用户 Agent 自行安装。
-- **单环节入口：** 只做转写读 `media-transcribe/SKILL.md`；只做精读读 `media-reading/SKILL.md`；只做播放页读 `media-align/SKILL.md`。完整流程不要从单环节开始。
-- **安装到 Agent：** 把 `skills/media-*` 五个目录**一起**复制到该 Agent 的 skills 目录，不要只复制其中一个。
-- **直接命令行使用：** 留在仓库目录，按下面的快速开始执行即可；这也是本仓库验证过的方式。
-
-推荐阅读顺序：
-
-1. `skills/media-workspace/SKILL.md`（总入口）
-2. `skills/media-model-setup/SKILL.md`（按需准备模型）
-3. `docs/skill-contracts.md`（需要核对编排细节时）
 
 ## 快速开始
 
