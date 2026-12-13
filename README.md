@@ -18,7 +18,13 @@
 | 只生成或重建播放页 | `skills/media-align/SKILL.md` |
 | 检查或准备模型环境 | `skills/media-model-setup/SKILL.md` |
 
-- **安装到 Agent**：五个 Skill 必须放在同一个公共父目录（本仓库的 `skills/` 已经满足）。安装时把 `skills/media-*` 五个目录一起复制，不要只装其中一个。
+- **安装到 Agent**：先把整个仓库取到本机——五个 Skill 必须放在同一个公共父目录（本仓库的 `skills/` 已经满足）：
+
+  ```bash
+  git clone https://gitee.com/oneopcai/personal-media-workspace.git
+  ```
+
+  国外网络把地址换成 GitHub 的。取好后让 Agent 从上面的总入口开始；要让 Agent 自动发现时，把 `skills/media-*` 五个目录一起复制到它的技能目录，不要只装其中一个。
 - **直接命令行使用**：留在仓库目录，按下面的「快速开始」执行；这也是本仓库验证过的方式。
 
 推荐阅读顺序：`media-workspace` → `media-model-setup`（按需）→ `docs/skill-contracts.md`（需要核对编排细节时）。
